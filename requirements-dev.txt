@@ -1,0 +1,5 @@
+# Python 3.12 x64. Keep the optional test tools out of the installed runtime.
+numpy==2.5.5
+playwright==1.66.0
+protoc-wheel-0==30.2
+grpcio==1.86.1

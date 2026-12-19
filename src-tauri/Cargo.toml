@@ -1,0 +1,38 @@
+[package]
+name = "sc-flight-companion"
+version = "0.13.15"
+edition = "2021"
+publish = false
+build = "build.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+flate2 = "1"
+httpdate = "1"
+reqwest = {version = "0.13", default-features = false, features = ["native-tls","gzip","blocking"]}
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net","io-util"] }
+prost = "0.14"
+prost-reflect = { version = "0.16", features = ["serde"] }
+tonic = { version = "0.14", default-features = false, features = ["transport","codegen"] }
+sc-telemetry-client = { git = "https://github.com/cig-oss/starcitizen-sdk.git", rev = "6142464dc436238ea2b69ba714de5605272742ea" }
+sc-telemetry-proto = { git = "https://github.com/cig-oss/starcitizen-sdk.git", rev = "6142464dc436238ea2b69ba714de5605272742ea" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+zeroize = "1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_Graphics_Gdi","Win32_Security_Credentials","Win32_Security_Authorization","Win32_System_Registry","Win32_System_Threading","Win32_System_Diagnostics_ToolHelp","Win32_System_LibraryLoader","Win32_UI_WindowsAndMessaging","Win32_UI_Input_Pointer","Win32_UI_Input_Touch","Win32_UI_HiDpi","Win32_Security","Win32_UI_Controls","Win32_System_SystemInformation","Win32_UI_Shell","Win32_NetworkManagement_IpHelper","Win32_Networking_WinSock"] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = 2
+strip = true

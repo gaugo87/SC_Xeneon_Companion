@@ -1,0 +1,196 @@
+# SC Xeneon Companion
+
+**A touchscreen dashboard for Star Citizen on the CORSAIR XENEON EDGE.** This standalone Windows application automatically fits the XENEON EDGE and runs independently of iCUE.
+
+Set Windows to **Extend these displays**. The companion fills the first secondary display with a physical resolution of **2560 × 720**. Use the touchscreen to check a contract, switch mining modules or plan a trade while Star Citizen keeps keyboard and mouse focus.
+
+[**Download the Windows x64 installer**](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) · [Installation](docs/installation.md) · [Dashboard guide](docs/dashboard.md) · [Voice assistant](docs/assistant.md) · [Local API](docs/local-api.md) · [Build and test](docs/development.md)
+
+[Controls](#right-hand-controls) · [Contracts and Journal](#during-quantum-travel) · [Mining](#mining-and-radar-signatures) · [UEX](#uex-market-tools) · [Voice](#voice-control-from-the-red-button)
+
+![Journal, equipped outfit, vital signs and personal controls on the XENEON EDGE](docs/images/on-foot-journal.png)
+
+## Ready when you launch the game
+
+1. Prepare Windows x64, WebView2 and Python 3.12 x64. Run the **Setup** executable from [GitHub Releases](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) or [build from source](docs/development.md).
+2. Close Star Citizen and build the **LIVE** catalogue. Enter the game's telemetry passphrase or try **Demo mode** while the game is closed.
+3. In **Advanced settings**, enable **Start with Windows** and **Hide when Star Citizen exits**.
+
+The companion waits in the system tray at sign-in, opens the dashboard when the game starts and hides it when you quit the game. It stays ready for the next session.
+
+Choose English, French, German, Spanish or Simplified Chinese for the interface. Pick **AZERTY** or **QWERTY** separately for the touch keyboard.
+
+![Application settings with automatic startup, game detection, rendering and touch keyboard options](docs/images/settings.png)
+
+## Controls that follow your activity
+
+**On foot**, the Journal on the left shows recent events, contracts and wallet changes. The centre shows your outfit, health, heart rate, oxygen, hydration and nutrition. The right panel puts gestures, tracking, communications, helmet, flashlight and inventory controls within reach.
+
+**In a vehicle**, the dashboard adapts to your seat, location and active operating mode. The same layouts work across vehicles that support the relevant functions. The game determines which actions are available.
+
+### Right-hand controls
+
+The [right-hand panel](docs/dashboard.md#right-hand-controls) changes with your seat and operating mode. It stays in place when you expand the left panel. Check the role at the top and the control status at the bottom.
+
+| Activity | Controls on the right |
+| --- | --- |
+| On foot or in EVA | Use personal equipment, perform gestures, recenter head tracking or change the voice channel. |
+| Piloting | Adjust flight assists, switch modes, ping, scan and manage ship systems and weapons. Emergency controls sit along the bottom. |
+| Crew or gunner | Open the map, hail a target or use the weapon controls available at your seat. |
+| Mining | Keep flight assists, scanning and ship systems within reach while the centre row handles the laser, module and consumables. |
+| Salvage | Use **Salvage tools** to adjust modules, aim, beam spacing and tractor beam distance. Head selection, fracture and disintegration stay in the centre by default. |
+
+### Approaching a station
+
+When the game reports a station or armistice zone, **ATC**, **Cargo ATC** and **Docking** move into the centre row. You can request hangar access without searching the controls panel. Active mining and salvage modes take priority over the station layout.
+
+![Station layout with air traffic, cargo and docking requests](docs/images/station-controls.png)
+
+### Mining
+
+Switch to mining mode to bring the laser, module and consumable controls under the vehicle display. Use the left panel to look up deposits while the right panel keeps other available systems in reach.
+
+![Mining mode with contextual laser and module controls](docs/images/mining-controls.png)
+
+### Salvage
+
+Select the left, right or both salvage heads, fracture a target or start disintegration from the centre row. The right panel adds module, axis and tractor beam controls where available.
+
+![Salvage controls in the centre and on the right](docs/images/salvage-controls.png)
+
+### Normal flight
+
+Away from stations and armistice zones, the standard flight layout puts power, engines, weapons, shields, landing gear, doors and light amplification on seven touch targets.
+
+![Normal flight layout away from a station](docs/images/flight-controls.png)
+
+### Seven shortcuts per mode
+
+Open **Advanced settings → Shortcuts**. Choose Normal, Station, Mining or Salvage. Drag an action onto a slot, or tap the action and then the slot. Each mode keeps its own layout.
+
+![Pilot shortcut editor with a separate seven-slot row for each mode](docs/images/shortcuts.png)
+
+## Contracts, Journal and blueprints
+
+### During quantum travel
+
+The centre display shows the ship in motion and the remaining travel time when available. You can keep an eye on the countdown as you move between **Contracts** and **Journal**.
+
+**1. Check the tracked contract.** Read the current objective and mission brief. Tap **Objectives** for the step list or **Full briefing** for the full text.
+
+![Tracked contract, current objective and briefing beside the quantum travel countdown](docs/images/quantum-contract.png)
+
+**2. Check possible rewards.** Tap **Blueprints** at the bottom of the contract to see which plans a successful run could award. Where the catalogue supplies a drop chance, it appears beside the plan. Tap a plan to inspect its recipe.
+
+![Possible blueprint rewards for the tracked contract with a drop chance beside each plan](docs/images/contract-blueprints.png)
+
+**3. Review completed contracts.** In **Journal**, tap **Completed** to see successful contracts across the selected dates and sessions. Tap a row with a chevron to reopen its details. **Wallet Δ** shows a balance change observed around completion. The payment source is unconfirmed.
+
+![Journal filtered to completed contracts with timestamps and observed wallet changes](docs/images/journal-completed.png)
+
+**4. Check what you received.** Tap **Blueprints** in the Journal to see receipt notifications in time order. Tap a linked entry to open its recipe when the catalogue has a unique match.
+
+![Journal filtered to received blueprints with a timestamp for each receipt](docs/images/journal-blueprints.png)
+
+### Expanded view and owned blueprints
+
+Expand the left panel to read a full briefing and its objectives. The wider view overlays part of the centre while the right panel stays in place. It stays expanded when you switch tabs. Enable **Open new contracts** to show each newly accepted LIVE contract automatically.
+
+![Expanded contract view with the right controls still accessible](docs/images/expanded-contract.png)
+
+In **Blueprints**, check a recipe, its materials and the missions that can reward it. **Owned** combines default blueprints with rewards matched to receipt notifications in your local Journal. **Mission rewards** shows possible rewards, including plans you may still need.
+
+![Mission rewards for a selected blueprint](docs/images/blueprint-rewards.png)
+
+> **Keep your game logs until the first import finishes.** If the game logs were cleared before the companion read them, your list of owned blueprints and your contract history may be incomplete. [How the Journal works](#what-depends-on-game-logs)
+
+## Mining and radar signatures
+
+Search by **RS** to identify possible ores, or select a mineral to see signatures for individual rocks and clusters. Narrow the results by mining method.
+
+![Radar signatures by ore and rock count](docs/images/mining-signatures.png)
+
+Filter by system to see the asteroid clusters and other sites associated with the selected resource. The catalogue tells you where to look. Scan the rocks in game to confirm what is actually there.
+
+![Potential deposits for a selected resource and system](docs/images/mining-sites.png)
+
+Tap **Near me** to look up minerals associated with your current area. You can refine the results by mining method or select a different area manually.
+
+![Nearby mineral search around the current location](docs/images/mining-near-me.png)
+
+## UEX market tools
+
+The companion uses the [free public UEX Corp API](https://uexcorp.space/api/documentation/) for community-reported market data. Prices, Routes and Equipment share a local cache and a request limit. Prices and stock in these examples reflect the reports available when the screenshots were taken.
+
+### Compare prices
+
+Select a commodity and a system. **Sell** puts the highest paying buyers first. **Buy** puts the cheapest sellers first. A green clock marks reports under 24 hours old, yellow covers 24 hours to under five days, and red marks five days or more. Tap a terminal to see what it buys and sells.
+
+![Commodity prices, system filters and the age of each report](docs/images/uex-prices.png)
+
+### Plan a trade route
+
+Choose a departure point and set your available cargo space. Leave the destination open to compare all routes. Filter by cargo or budget and compare the estimated gross profit before fuel and fees.
+
+![Trade routes ranked by estimated gross profit](docs/images/uex-routes.png)
+
+### Find equipment
+
+Search by item name and filter by system to compare shops and the age of each price. For ship components, filter by category, class, grade and optionally by the selected vehicle.
+
+![Equipment search and shop comparison](docs/images/uex-equipment.png)
+
+## Voice control from the red button
+
+Tap the red core in the centre strip to control the dashboard by voice. The [optional voice assistant](docs/assistant.md) uses the Realtime API from OpenAI, the company behind ChatGPT. It requires a personal API key. The button appears once the assistant is enabled and a key is saved. In-game actions require a separate opt-in.
+
+Use a **display command** to open a view, search for a commodity or filter the results silently. Ask a **question** to hear a short answer, such as which terminal offers the best price or which route has the highest estimated profit for the available cargo space.
+
+Wait for the white waveform before speaking. These previews use simulated audio.
+
+| Ready | Listening | Connecting or processing | Speaking |
+| :---: | :---: | :---: | :---: |
+| ![Red core](docs/images/voice-idle.png) | ![Red core with a white waveform](docs/images/voice-listening.png) | ![Amber core](docs/images/voice-processing.png) | ![Turquoise waveform](docs/images/voice-speaking.png) |
+
+Open **Advanced settings → AI** to choose a voice, route the audio to a separate output or set a push-to-talk key. See the [voice guide](docs/assistant.md#speak-or-interrupt) for how to finish or interrupt a request.
+
+![Voice assistant settings in English with touch activation, audio output, voice selection and optional game commands](docs/images/voice-settings.png)
+
+## Local data and game updates
+
+The dashboard combines **local telemetry**, **game logs** and **data extracted from your own game files**. Once the dependencies are installed, these core features can run offline.
+
+The companion detects installations in your StarCitizen directory, including **LIVE**, **PTU** and **HOTFIX**. LIVE and PTU have separate catalogues and telemetry connections. Other builds appear for information only. When the game updates, the companion prompts you to refresh the affected catalogue. Close the game and select **Update** to rebuild the [local data and 3D visuals](docs/catalogues.md) for ships, ground vehicles and outfits.
+
+![Build numbers and update controls for the local catalogues](docs/images/updates-live.png)
+
+### What depends on game logs
+
+The companion reads `Game.log` and available `logbackups/Game*.log` files. Events already indexed remain in the local Journal after log rotation. A catalogue rebuild cannot recover events deleted before import.
+
+| Source | What it provides |
+| --- | --- |
+| Current log and available backups | Contract acceptance, success, failure and abandonment, reported objectives and blueprint receipts used by **Owned**. |
+| Current session log | Detected outfit pieces, recent injuries and treatment, and a location hint from a local inventory request. A cleared log can leave these details incomplete. |
+| Live telemetry | Pilot vitals, vehicle state, position and wallet changes observed while connected. |
+| Extracted catalogue | Default blueprints, recipes, possible mission rewards, mining sites and 3D models. A recipe alone does not establish ownership. |
+
+See the [Journal guide](docs/dashboard.md#journal) for the effects of changing accounts, reinstalling or resetting progress.
+
+### English game text and French mission briefs
+
+Under **Game translation**, select **Use MrKraken link** to fill in the direct URL for [StarStrings](https://github.com/MrKraken/StarStrings). You can enable automatic file checks for the current game build. In **Briefs & objectives**, choose a separate translation for the companion. For example, keep the game's enhanced English text while reading contracts in French. The [installation guide](docs/installation.md#translations) also covers restoring the original file.
+
+![Game translation settings with hourly updates and a separate Briefs and objectives tab](docs/images/game-translation.png)
+
+### When the companion goes online
+
+The first catalogue build downloads dependencies. UEX requests market data, URL-based translations download the files you select, and the optional voice assistant sends audio and relevant context to OpenAI. Local catalogues, preferences and Journal databases stay in your Windows profile.
+
+## Development
+
+The project uses Rust and Tauri 2 in [src-tauri](src-tauri), TypeScript and CSS in [web](web) and local data readers in [extractor](extractor). Tests use simulated data and run without Star Citizen or an API key. Screenshots include live sessions and example settings from several versions.
+
+[Build instructions](docs/development.md) · [Notices](NOTICE.md)
+
+Independent community project, unaffiliated with Roberts Space Industries and Cloud Imperium Games.

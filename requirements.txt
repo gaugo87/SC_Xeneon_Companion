@@ -1,0 +1,7 @@
+# Runtime libraries for Python 3.12 x64 on Windows.
+numpy==2.5.5
+google-crc32c==1.9.1
+pycryptodome==3.24.1
+zstandard==0.26.0
+nodejs-wheel-binaries==24.19.0
+# The format helper is installed separately with --no-deps (see Build.ps1).

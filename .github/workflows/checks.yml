@@ -1,0 +1,121 @@
+name: Windows build and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    name: Windows x64 / ${{ matrix.task }}
+    runs-on: windows-latest
+    timeout-minutes: 50
+    strategy:
+      matrix:
+        task: [tests, installer]
+    env:
+      CARGO_BUILD_JOBS: "4"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Prepare dependencies and check the application version
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE) { throw 'Dependency installation failed' }
+          $version = python -c "import tomllib; print(tomllib.load(open('src-tauri/Cargo.toml','rb'))['package']['version'])"
+          $tauri = Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -ne $tauri.version) {
+            throw 'Cargo and Tauri must use the same major.minor.patch version'
+          }
+          $protoc = python -c "import pathlib, sysconfig; print(pathlib.Path(sysconfig.get_path('purelib')) / 'protoc/data/bin/protoc.exe')"
+          if (!(Test-Path -LiteralPath $protoc -PathType Leaf)) { throw 'Missing protoc.exe' }
+          "PROTOC=$protoc" >> $env:GITHUB_ENV
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+      - name: Run unit tests and simulated dashboard scenarios
+        if: matrix.task == 'tests'
+        shell: pwsh
+        run: .\Test.ps1
+      - name: Build and verify the Windows installer
+        if: matrix.task == 'installer'
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'installer'
+          .\Package.ps1 -Output $out
+          $file = Get-Item -LiteralPath (Join-Path $out "SC-Xeneon-Companion-Setup-$env:APP_VERSION.exe")
+          if ($file.VersionInfo.ProductVersion -ne $env:APP_VERSION) { throw 'Incorrect installer version' }
+          $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$($file.FullName).sha256", "$hash  $($file.Name)`n", [Text.Encoding]::ASCII)
+      - name: Check for changes to tracked sources
+        run: git diff --exit-code
+      - name: Save verified installer and checksum
+        if: matrix.task == 'installer'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: ${{ runner.temp }}/installer/SC-Xeneon-Companion-Setup-*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish new version
+    needs: windows
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x64
+          path: installer
+      - name: Publish the tested commit once per version
+        shell: bash
+        working-directory: installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          files=(SC-Xeneon-Companion-Setup-*.exe)
+          [[ ${#files[@]} == 1 && "${files[0]}" =~ ^SC-Xeneon-Companion-Setup-([0-9]+\.[0-9]+\.[0-9]+)\.exe$ ]]
+          tag="v${BASH_REMATCH[1]}"
+          exe="${files[0]}"
+          sha256sum --check --strict "$exe.sha256"
+          repo="$GITHUB_REPOSITORY"
+          if published=$(gh release view "$tag" --repo "$repo" --json isDraft --jq '.isDraft'); then
+            if [[ "$published" != false ]]; then
+              echo "::error::Inspect the existing draft for $tag before retrying."
+              exit 1
+            fi
+            echo "Release $tag already exists. Its installer is unchanged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          refs=$(gh api "repos/$repo/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "::error::Tag $tag already exists without a published release. Check the tag before retrying."
+            exit 1
+          fi
+          notes="Download **$exe** for Windows x64. WebView2 and Python 3.12 x64 are required for the full setup.
+
+          Compare the installer with the attached SHA-256 checksum. The installer is unsigned.
+
+          [Installation guide]($GITHUB_SERVER_URL/$repo/blob/$GITHUB_SHA/docs/installation.md) · [Dashboard guide]($GITHUB_SERVER_URL/$repo/blob/$GITHUB_SHA/docs/dashboard.md)"
+          gh release create "$tag" "$exe" "$exe.sha256" --repo "$repo" --target "$GITHUB_SHA" \
+            --title "SC Xeneon Companion $tag" --notes "$notes" >> "$GITHUB_STEP_SUMMARY"

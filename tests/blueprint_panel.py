@@ -1,0 +1,167 @@
+"""Test the compiled blueprint UI on an isolated page with synthetic catalogue data."""
+from pathlib import Path
+import os
+
+from playwright.sync_api import expect, sync_playwright
+
+from assist_feedback import STUB
+from mining_panel import MINING
+
+
+PLANS = r"""
+const mineInvoke = __TAURI__.core.invoke;
+const plan = {id:'sample1', tier:0, name:'<EM3>Test Drive</EM3>', product:'sample1',
+              seconds:810, missions:7, standard:false};
+const mat = name => ({name, quantity:0.35, unit:'standardCargoUnits', quality:100,
+                      optional:false, choice:0});
+const result = {
+  materials:[mat('<em>Gold</em>'),mat('<EM3>[!]</EM3> Torite')], choices:[{take:1,options:2}], incomplete:false,
+  sources:Array.from({length:7},(_,i)=>({title:'Opportunity '+i, giver:'Example', variants:2,
+    pool:5, rank:'Applicant', once:false}))
+};
+result.sources[0].title='New Defense Contract: ~mission(TargetName) Elimination <EM4>[100 Rep] [BP]</EM4>';
+result.sources[1].title='Pilot in Distress <EM4>[100 Rep] [BP]*</EM4>';
+result.sources[2].title='<EM3>DIRECT</EM3> | ~mission(Location|name) > ~mission(Destination|name) <EM4>[-20/200 Rep]</EM4>';
+result.sources[3].title='Wanted: Mira [HRT] &lt;em4&gt;[BP]&lt;/em4&gt;';
+result.sources[4].title='~mission(Contractor|BlackBoxRecoverTitleVeryEasy)';
+result.sources[5].title='Bounty <EM4>[50/100/175/400/425/500/1000/2000/4000/8000/16000 Rep] [BP]*</EM4>';
+result.sources[6].title='Trial <img src=x> [test]';
+result.sources[0].giver='<EM3>Example</EM3>';
+result.sources[0].rank='<EM>Applicant</EM>';
+__TAURI__.core.invoke = async (method,args) => {
+  if(method==='journal')return {current:"current",scanning:false,missing:false,partial:false,
+    events:args.channel==="LIVE"?(window.planLogs||[]).filter(e=>e.seq>args.after):[]};
+  if(method==='blueprints')return [
+    plan, {...plan,name:'Standard',id:'sample2',missions:0,standard:true}
+  ];
+  if(method==='blueprint_detail'){
+    if(args.id==='sample1')return result;
+    return {...result,sources:[],incomplete:true};
+  }
+  return mineInvoke(method,args);
+};
+"""
+
+
+def main():
+    dist = Path(os.environ["LOCALAPPDATA"]) / "SC Flight Companion" / "dev" / "desktop" / "dist"
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page(viewport={"width": 2560, "height": 720})
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.add_init_script(STUB + MINING + PLANS)
+        page.goto((dist / "index.html").as_uri())
+
+        def tap(label):
+            page.get_by_role("button", name=label, exact=True).evaluate("""e => {
+              const box = e.getBoundingClientRect();
+              const x = (box.x + box.width/2) / innerWidth;
+              const y = (box.y + box.height/2) / innerHeight;
+              window.panelTap(1,true,x,y); window.panelTap(1,false,x,y);
+            }""", timeout=2500)
+
+        tap("Blueprints")
+        tap("Search blueprints")
+        for char in "TEST":
+            tap(char)
+        tap("Test Drive")
+        expect(page.locator(".bpCount")).to_have_text("7 missions")
+        expect(page.locator("#plans")).to_contain_text("13m 30s")
+        expect(page.locator(".bpMat").first).to_contain_text("0.35 SCU")
+        expect(page.locator(".bpMat").first).to_contain_text("Choose 1 of 2")
+        expect(page.locator(".bpMission")).to_have_count(0)
+        expect(page.locator(".bpMat").last).to_contain_text("[!] Torite")
+        tap("7 missions")
+        rows = page.locator(".bpMission")
+        expect(rows).to_have_count(7)
+        expect(rows.first.locator(".contractName")).to_have_text("New Defense Contract: Target Elimination")
+        expect(rows.first.locator(".rewardTag")).to_have_text(["100 Rep", "BP"])
+        assert page.evaluate("Missions.displayTitle('Contrat de défense · ~mission(TargetName)')") == "Contrat de défense · Cible"
+        page.evaluate("sample.language='fr'")
+        expect(rows.first.locator("small").last).to_contain_text("Rang min.")
+        expect(rows.first.locator(".contractName")).to_have_text("New Defense Contract: Target Elimination")
+        page.evaluate("sample.language='en'")
+        expect(rows.first.locator("small").last).to_contain_text("Min. rank")
+        expect(rows.nth(1).locator(".planTag")).to_have_text("BP*")
+        expect(rows.nth(2).locator(".contractName")).to_have_text("DIRECT | Location > Destination")
+        expect(rows.nth(2).locator(".repTag")).to_have_text("-20/200 Rep")
+        expect(rows.nth(3).locator(".contractName")).to_have_text("Wanted: Mira [HRT]")
+        expect(rows.nth(4)).to_contain_text("Black Box Recover Very Easy")
+        expect(rows.nth(5).locator(".repTag")).to_have_text("50/…/16000 Rep")
+        assert "425/500" in rows.nth(5).locator("strong").get_attribute("title")
+        expect(rows.nth(6)).to_contain_text("Trial <img src=x> [test]")
+        expect(rows.locator("img")).to_have_count(0)
+        labels = page.locator("#plans").text_content().lower()
+        assert all(t not in labels for t in ("<em", "</em", "&lt;em", "~mission(", "[targetname]"))
+        assert page.evaluate("ObjectiveText.display('<EM3>Wave 1</EM3>', '', '')") == "Wave 1"
+        assert page.evaluate("""async () => {
+          const info = await __TAURI__.core.invoke("blueprint_detail", {id:"sample1"})
+          return info.sources[0].title.endsWith("<EM4>[100 Rep] [BP]</EM4>")
+        }""")
+        expect(page.locator(".bpCount")).to_have_attribute("aria-expanded", "true")
+        listing = page.locator("#plans .touchList")
+        listing.evaluate("""box => {
+          const r = box.getBoundingClientRect();
+          const x = (r.x+100)/innerWidth, y = (r.bottom-30)/innerHeight;
+          window.panelTap(3,true,x,y);
+          window.panelMove(3,x,y-0.31);
+          window.panelTap(3,false,x,y-0.31);
+        }""")
+        assert listing.evaluate("box => box.scrollTop") > 100
+        tap("7 missions")
+        expect(page.locator(".bpMission")).to_have_count(0)
+        tap("Choose blueprint")
+        expect(page.locator(".bpEntry")).to_have_count(1)
+        tap("Choose blueprint")
+        tap("Find Gold in Mining")
+        expect(page.locator(".mineOre")).to_have_count(1)
+        expect(page.locator(".mineOre")).to_contain_text("Gold")
+        tap("Blueprints")
+        expect(page.locator(".bpCount")).to_have_text("7 missions")
+        tap("‹  Back")
+        tap("Clear search")
+        expect(page.locator(".bpFilters button")).to_have_text(["All","Mission rewards","Owned"])
+        tap("Owned")
+        expect(page.locator(".bpEntry")).to_have_count(1)
+        expect(page.locator(".bpOwned")).to_have_count(1)
+        tap("Standard")
+        expect(page.locator(".bpStamp")).to_contain_text("Default blueprint")
+        expect(page.locator(".bpCount")).to_have_count(0)
+        expect(page.locator("#plans")).to_contain_text("Incomplete recipe")
+        tap("‹  Back")
+        # A journal refresh must work with Blueprints open and without leaving the tab.
+        page.evaluate("""() => {
+          window.planLogs = ["Test Drive", "Test Drive", "Standard", "<EM4>Test Drive Red</EM4>"].map((title,i)=>({
+            seq:i+1,at:"2026-03-01T10:00:00.000Z",session:"old",build:"0",kind:"blueprint",title,mission:""}))
+        }""")
+        expect(page.locator(".bpOwned")).to_have_count(2,timeout=6000)
+        expect(page.locator(".bpSummary")).to_contain_text("Unmatched · 1")
+        tap("Unmatched · 1")
+        expect(page.locator(".bpUnmatched")).to_have_text(["Test Drive Red"])
+        tap("Back")
+        tap("Test Drive")
+        expect(page.locator(".bpStamp")).to_contain_text("Received")
+        tap("‹  Back")
+        expect(page.locator(".bpFilters .selected")).to_have_text("Owned")
+        tap("Search blueprints")
+        tap("T")
+        expect(page.locator(".bpOwned")).to_have_count(2)
+        tap("E")
+        expect(page.locator(".bpOwned")).to_have_count(1)
+        tap("Cancel search")
+        page.evaluate("sample.language='fr'")
+        expect(page.locator(".bpFilters .selected")).to_have_text("Possédés")
+        page.evaluate("sample.language='en'")
+        expect(page.locator(".bpFilters .selected")).to_have_text("Owned")
+        page.evaluate("sample.game_build = 'mismatched'")
+        expect(page.locator("#plans")).to_contain_text("Update the LIVE catalogue")
+        expect(page.locator(".bpMat")).to_have_count(0)
+        assert not page.evaluate("commands")
+        assert not errors, errors
+        browser.close()
+    print("Blueprint search, choices, rewards, ore navigation and build isolation passed.")
+
+
+if __name__ == "__main__":
+    main()

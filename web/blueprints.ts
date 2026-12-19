@@ -1,0 +1,340 @@
+namespace Blueprints {
+  type Plan={id:string,tier:number,name:string,product:string,seconds:number|null,missions:number,standard:boolean}
+  type Entry=Plan&{label:string,search:string,alt:string}
+  type Material={name:string,quantity:number|null,unit:string,quality:number|null,optional:boolean,choice:number|null}
+  type Mission={title:string,giver:string,variants:number,rank:string|null,pool:number|null,once:boolean}
+  type Detail={sources:Mission[],materials:Material[],choices:{take:number,options:number}[],incomplete:boolean}
+  const {btn,element,toggle}=LeftPanel
+  const normalize=(text:string)=>text.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g,"")
+  const decimal=(n:number|null)=>n==null?"—":n.toLocaleString("en-US",{maximumFractionDigits:6})
+  const countText=(n:number)=>n+" mission"+(n===1?"":"s")
+  let context="",channel:Channel="PTU",expected="",epoch=0
+  let entries:Entry[]|undefined, selected:Entry|undefined, detail:Detail|undefined
+  let choosing=false,error="",query="",filter="All",draft=""
+  let mode:"list"|"search"|"recipe"|"missions"|"unmatched"="list"
+  let loading=false,link:{id:string,tier:number}|{name:string}|undefined
+  // Only a unique title can confirm ownership. The search box intentionally
+  // accepts looser matches than the received-plan notifications.
+  const titleKey=(title:string)=>GameText.label(title).normalize("NFC").trim().toLowerCase()
+    .replace(/\\n$/,"").trim().replace(/\s+/g," ")
+    .replace(/^(?:civ|cmp|ind|mil|sth)\/\d+\/[a-d]\s+/,"")
+    .replace(/^neutrino racing (flight suit|helmet) (\w+)$/,"$2 racing $1")
+  const byName=new Map<string,Entry|null>()
+  const owned=new Set<Entry>()
+  let logged:string[]=[],unmatched:string[]=[],historyStatus=""
+  function indexNames(){
+    byName.clear()
+    for(const entry of entries??[]){
+      const key=titleKey(entry.name)
+      if(!key)continue
+      // Some localized armour names point to the wrong body part.
+      const part=entry.product.match(/_(arms|core|helmet|legs)_/i)?.[1].toLowerCase()
+      const labelPart=key.match(/\b(arms|core|helmet|legs)\b/)?.[1]
+      byName.set(key,byName.has(key)||(part&&labelPart&&part!==labelPart)?null:entry)
+    }
+    updateOwned()
+  }
+  function updateOwned(){
+    owned.clear()
+    for(const p of entries??[])if(p.standard)owned.add(p)
+    unmatched=[]
+    for(const raw of logged){
+      const title=GameText.label(raw)
+      const entry=byName.get(titleKey(title))
+      if(entry)owned.add(entry)
+      else unmatched.push(title)
+    }
+  }
+  export function logsChanged(ch:Channel,names:ReadonlySet<string>,status:string){
+    if(ch!==channel)return
+    const changed=names.size!==logged.length||logged.some(name=>!names.has(name))
+    const redraw=changed||(status!==historyStatus&&filter==="Owned")
+    historyStatus=status
+    if(changed){
+      logged=[...names]
+      updateOwned()
+    }
+    if(redraw&&entries)draw()
+  }
+  export function openReward(id:string,tier:number){
+    selected=undefined;detail=undefined;choosing=false;mode="list"
+    filter="All";query="";error=""
+    link={id,tier}
+    LeftPanel.show("plans")
+  }
+  export async function displayed(){
+    for(let i=0;i<36&&!get("plans").hidden&&(!entries||link||selected&&!detail)&&!error;i++){
+      await new Promise(resolve=>setTimeout(resolve,80))
+    }
+    if(get("plans").hidden||!entries||error)return {shown:false,status:error||"Unavailable"}
+    if(selected&&detail)return {shown:true,recipe:selected.label,materials:detail.materials.slice(0,12),
+      incomplete:detail.incomplete||detail.materials.length>12,possibleMissions:detail.sources.length}
+    const found=matches(query)
+    return {shown:true,filter,count:found.length,examples:found.slice(0,6).map(p=>p.label)}
+  }
+  export async function spokenName(value:string){
+    if(!entries&&expected&&!error&&!loading)await loadIndex()
+    const q=normalize(value)
+    if(entries?.some(e=>e.search.includes(q)||titleKey(e.label)===titleKey(value)))return {value} as Vocabulary.Match
+    return Vocabulary.match(value,entries?.map(e=>e.label)??[])
+  }
+  export function showOwned(name:string){
+    selected=undefined;link=undefined;detail=undefined;choosing=false;mode="list"
+    filter="Owned";query=name
+    LeftPanel.show("plans")
+  }
+  export function navigate(name:string){
+    if(name){openLogged(name);return}
+    selected=undefined;link=undefined;detail=undefined;choosing=false;mode="list"
+    filter="All";query=""
+    LeftPanel.show("plans")
+  }
+  export function openLogged(name:string){
+    selected=undefined;detail=undefined;choosing=false;mode="list"
+    filter="All";query=name;error=""
+    link={name}
+    LeftPanel.show("plans")
+  }
+  function duration(n:number|null){
+    if(n==null)return "—"
+    const secs=Math.round(n)
+    return [[Math.floor(secs/3600),"h"],[Math.floor(secs/60)%60,"m"],[secs%60,"s"]]
+      .filter(pair=>pair[0]!==0).map(pair=>pair.join("")).join(" ")||"0s"
+  }
+  function prepare(plans:Plan[]){
+    const names=new Map<string,number>()
+    const labels=plans.map(p=>GameText.label(p.name))
+    for(const name of labels)names.set(name,(names.get(name)??0)+1)
+    return plans.map((p,i)=>{
+      const name=labels[i]
+      const code=p.id.replace(/^CraftingBlueprintRecord\.(BP_CRAFT_)?/i,"")
+      const named=name&&!/^[@<]|^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(name)
+      const label=named?name:code.replace(/_/g," ")
+      const alt=(names.get(name)??0)>1?p.id.split(".").pop()!.replace(/^BP_CRAFT_/i,"").slice(-14):""
+      const search=normalize(p.id.replace(/^CraftingBlueprintRecord\./,""))+" "+normalize(p.product.replace(/^EntityClassDefinition\./,""))
+      return {...p,label,alt,search}
+    }).sort((a,b)=>a.label.localeCompare(b.label))
+  }
+  export function update(v:Snapshot,ch:Channel,build:string|null){
+    const mismatch=!!v.channel&&(!v.game_build||v.game_build!==build)
+    const next=ch+"/"+build+"/"+mismatch
+    if(next===context)return
+    if(channel!==ch){logged=[];historyStatus=""}
+    byName.clear();owned.clear();unmatched=[]
+    context=next;channel=ch;expected=build??""
+    epoch++;loading=false;link=undefined;entries=undefined;selected=undefined;detail=undefined
+    PanelScroll.forget("Blueprints","Plan suggestions","Rewards","Materials")
+    mode="list";choosing=false;query="";filter="All";draft=""
+    error=!build?Maintenance.catalogueMessage(ch,true):mismatch?(v.game_build?Maintenance.catalogueMessage(ch,false):tr("Catalogue unavailable")):""
+    draw()
+  }
+  async function loadIndex(){
+    const token=++epoch
+    loading=true
+    try{
+      const data=await invoke<Plan[]>("blueprints",{channel,expected})
+      if(token!==epoch)return
+      if(!data.length)throw Error()
+      entries=prepare(data)
+      indexNames()
+    }catch{if(token===epoch)error=tr("Blueprint catalogue unavailable")}
+    finally{if(token===epoch){loading=false;draw()}}
+  }
+  async function choose(plan:Entry){
+    const token=++epoch
+    selected=plan;mode="recipe";detail=undefined;choosing=false;error=""
+    PanelScroll.forget("Rewards","Materials")
+    draw()
+    try{
+      const item=await invoke<Detail>("blueprint_detail",{channel,expected,id:plan.id,tier:plan.tier})
+      if(token!==epoch)return
+      detail={...item,materials:item.materials.map(m=>({...m,name:GameText.label(m.name)}))}
+    }catch{if(token===epoch)error=tr("Recipe unavailable · Check catalogue")}
+    if(token===epoch)draw()
+  }
+  function back(){
+    if(choosing||mode==="missions"){choosing=false;mode="recipe";draw();return}
+    epoch++;selected=undefined;detail=undefined;mode="list";error="";draw()
+  }
+  function matches(text:string){
+    const q=normalize(text)
+    const results=(entries??[]).filter(p=>(filter==="All"||(filter==="Missions"?p.missions>0:owned.has(p)))
+      &&(!q||normalize(p.label).includes(q)||p.search.includes(q)))
+    if(q){
+      const score=(e:Entry)=>{const n=normalize(e.label);return n===q?0:n.startsWith(q)?1:n.includes(q)?2:3}
+      results.sort((a,b)=>score(a)-score(b))
+    }
+    return results
+  }
+  function row(plan:Entry,short=false){
+    const b=btn("","bpEntry",()=>{
+      if(short){query=draft}
+      void choose(plan)
+    },plan.label+(plan.alt?" "+plan.alt:""))
+    const main=element("span","bpName",plan.label)
+    if(owned.has(plan)){
+      const mark=element("span","bpCheck")
+      mark.innerHTML=svg("M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M7 12l3.4 3.4L17 8.8")
+      mark.setAttribute("aria-hidden","true")
+      b.classList.add("bpOwned")
+      b.setAttribute("aria-description",plan.standard?tr("Default blueprint"):tr("Received · Journal"))
+      b.append(mark)
+    }
+    if(plan.alt)main.append(element("small",""," · "+plan.alt))
+    const note=plan.missions?countText(plan.missions):plan.standard?tr("Default"):tr("Recipe")
+    b.append(main,element("small",plan.missions?"bpLinked":"",note),element("i","","›"))
+    return b
+  }
+  function search(el:HTMLElement){
+    const box=element("div","mineTyping")
+    box.append(btn("‹","",()=>{mode="list";draw()},tr("Cancel search")),
+      element("span",draft?"":"muted",draft||tr("Blueprint or item")),
+      btn("×","",()=>{draft="";draw()},tr("Clear text")))
+    const results=matches(draft)
+    const list=element("div","mineSuggestions")
+    const menu=PanelScroll.list("Plan suggestions",filter+"/"+draft,list,results,p=>row(p,true),65)
+    if(!results.length)list.append(element("p","",tr("No plans match these filters.")))
+    const actions=element("div","mineActions")
+    actions.append(btn(tr("Show matches  ·  ")+amount(results.length),"selected",()=>{
+      query=draft;mode="list";draw()
+    }))
+    el.append(box,element("div","mineHelp",filter==="All"?tr("Search by name or item code"):tr("Filter · ")+tr(filter)),menu,
+      LeftPanel.keys(draft,s=>{draft=s;draw()}),actions)
+  }
+  function browse(el:HTMLElement){
+    const bar=element("div","mineSearch")
+    const input=btn("","mineInput",()=>{mode="search";draft=query;draw()},tr("Search blueprints"))
+    input.innerHTML=svg("M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6")
+    input.append(element("span",query?"":"muted",query||tr("Blueprint or item name")))
+    bar.append(input)
+    if(query)bar.append(btn("×","mineClear",()=>{query="";draw()},tr("Clear search")))
+    const filters=element("div","bpFilters")
+    for(const f of ["All","Missions","Owned"]){
+      const option=btn(f==="Missions"?tr("Mission rewards"):tr(f),f===filter?"selected":"",()=>{filter=f;draw()})
+      option.setAttribute("aria-pressed",String(f===filter))
+      filters.append(option)
+    }
+    const results=matches(query)
+    const cap=element("div","mineCaption"+(filter==="Owned"?" bpSummary":""))
+    let summary=channel+"  /  "+expected
+    if(filter==="Owned"){
+      const base=results.filter(p=>p.standard).length
+      summary=historyStatus||[base?amount(base)+tr(" default"):"",results.length>base?amount(results.length-base)+tr(" from journal"):""]
+        .filter(Boolean).join("  ·  ")
+    }
+    cap.append(element("strong","",amount(results.length)+" "+(results.length===1?tr("BLUEPRINT"):tr("BLUEPRINTS"))),
+      element("span","",summary))
+    if(filter==="Owned"&&unmatched.length&&!query){
+      const open=LeftPanel.link(tr("Unmatched")+" · "+unmatched.length,"history",()=>{mode="unmatched";draw()})
+      cap.append(open)
+    }
+    const list=element("div","bpResults")
+    if(!results.length)list.append(element("p","",filter==="Owned"?tr("No known owned blueprint matches."):tr("No matching blueprint.")),btn(tr("Clear filters"),"",()=>{filter="All";query="";draw()}))
+    el.append(bar,filters,cap,PanelScroll.list("Blueprints",filter+"/"+query,list,results,p=>row(p),64))
+  }
+  function unmatchedList(el:HTMLElement){
+    const header=element("div","bpReturn")
+    header.append(LeftPanel.link(tr("Back"),"back",()=>{mode="list";draw()}),element("strong","",tr("Unmatched")))
+    el.append(header,element("p","",tr("Received in the journal. No unique match in this catalogue.")),
+      PanelScroll.list("Unmatched",context,element("div","bpResults"),unmatched,
+        name=>element("div","bpUnmatched",name)))
+  }
+  function title(el:HTMLElement,plan:Entry){
+    const header=element("div","bpReturn")
+    const label=toggle("","bpLabel",choosing,()=>{
+      choosing=!choosing;mode="recipe";draw()
+    },tr("Choose blueprint"))
+    label.append(element("small","",plan.alt?tr("VARIANT · ")+plan.alt:tr("BLUEPRINT")),element("strong","",plan.label))
+    if(owned.has(plan)){
+      const stamp=element("span","bpStamp","✓ "+(plan.standard?tr("Default blueprint"):tr("Received · Journal")))
+      label.querySelector("small")!.append(stamp)
+    }
+    header.append(LeftPanel.link(tr("Back"),"back",back,tr("‹  Back")),label)
+    el.append(header)
+  }
+  function missions(el:HTMLElement,info:Detail){
+    const cap=element("div","mineCaption")
+    cap.append(element("strong","",countText(info.sources.length).toUpperCase()),element("span","",tr("Possible rewards on success")))
+    const list=element("div","bpSources")
+    const menu=PanelScroll.list("Rewards",selected!.id,list,info.sources,m=>{
+      const item=element("div","bpMission")
+      const head=element("div","bpIssuer")
+      head.append(element("span","",m.giver||tr("Unknown issuer")))
+      if(m.pool)head.append(element("small","",m.pool>1?tr("Pool of ")+m.pool:tr("Single plan")))
+      const meta=[m.rank?tr("Min. rank · ")+m.rank:"",m.variants>1?m.variants+tr(" variants"):"",m.once?tr("One-time"):""]
+      item.append(head,Missions.caption("strong",m.title),element("small","",meta.filter(Boolean).join("   /   ")))
+      return item
+    })
+    el.append(cap,menu)
+  }
+  function material(m:Material,info:Detail){
+    const showMine=Mining.hasMaterial(m.name)
+    const b=showMine?btn("","bpMat link",()=>Mining.findMaterial(m.name),tr("Find ")+m.name+tr(" in Mining")):element("div","bpMat")
+    const label=element("span","bpResource",m.name||tr("Unknown material"))
+    if(m.optional)label.append(element("small","",tr("Optional")))
+    if(!info.incomplete&&m.choice!=null){
+      const choice=info.choices[m.choice]
+      label.append(element("small","", tr("Choose ")+choice.take+tr(" of ")+choice.options))
+    }
+    const unit=m.unit==="standardCargoUnits"?"SCU":m.unit==="unité"?"pcs":m.unit
+    b.append(label,element("span","",decimal(m.quantity)+(unit?" "+unit:"")),
+      element("span","",decimal(m.quality)),element("i","",showMine?"›":""))
+    return b
+  }
+  function recipe(el:HTMLElement,plan:Entry,info:Detail){
+    const rewards=element("div","bpReward")
+    rewards.append(element("span","",tr("Mission rewards")))
+    if(info.sources.length){
+      const label=countText(info.sources.length)
+      const count=LeftPanel.link(label,mode==="missions"?"back":"accepted",()=>{
+        mode=mode==="missions"?"recipe":"missions";draw()
+      },label,"bpCount")
+      count.setAttribute("aria-expanded",String(mode==="missions"))
+      rewards.append(count)
+    }else rewards.append(element("small","",plan.standard?tr("Default blueprint"):tr("No linked mission")))
+    el.append(rewards)
+    if(mode==="missions"){missions(el,info);return}
+    const cap=element("div","mineCaption")
+    cap.append(element("strong","",tr("CRAFTING RECIPE")),element("span","",tr("Craft time  ·  ")+duration(plan.seconds)))
+    const columns=element("div","bpColumns")
+    for(const text of [tr("Material"),tr("Quantity"),tr("Min. quality")])columns.append(element("span","",text))
+    const list=element("div","bpCost")
+    if(!info.materials.length)list.append(element("p","",tr("No ingredients recorded.")))
+    el.append(cap,columns,PanelScroll.list("Materials",plan.id,list,info.materials,m=>material(m,info)))
+    const hint=info.incomplete?tr("Incomplete recipe · Verify in game"):
+      info.materials.some(m=>Mining.hasMaterial(m.name))?tr("Tap › for ore locations · Refining may be needed"):
+      plan.standard?tr("Default blueprint · Catalogue data"):channel+"  /  "+expected
+    el.append(element("div","mineNote"+(info.incomplete?" alert":""),hint))
+  }
+  export function refreshResources(){
+    if(mode==="recipe"&&detail)draw()
+  }
+  export function draw(){
+    const el=get("plans")
+    if(el.hidden)return
+    if(link&&entries){
+      const choice=link
+      link=undefined
+      const plan="name" in choice?byName.get(titleKey(choice.name)):
+        entries.find(x=>x.id===choice.id&&x.tier===choice.tier)
+      if(plan){void choose(plan);return}
+    }
+    el.replaceChildren()
+    if(!entries){
+      const block=element("div","mineEmpty")
+      block.append(element("p","",error||tr("Reading blueprints…")))
+      if(error)block.append(element("small","mineHelp",tr("Use the gear icon for connection settings.")),
+        btn(tr("Retry"),"",()=>{context="";render()}))
+      el.append(block)
+      if(!error&&!loading&&expected)void loadIndex()
+    }else if(mode==="search")search(el)
+    else if(mode==="unmatched")unmatchedList(el)
+    else if(!selected)browse(el)
+    else{
+      title(el,selected)
+      if(choosing)browse(el)
+      else if(!detail)el.append(element("p","",error||tr("Reading recipe…")))
+      else recipe(el,selected,detail)
+    }
+  }
+}
