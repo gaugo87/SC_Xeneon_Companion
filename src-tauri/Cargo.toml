@@ -1,6 +1,6 @@
 [package]
 name = "sc-flight-companion"
-version = "0.13.15"
+version = "1.0.0"
 edition = "2021"
 publish = false
 build = "build.rs"

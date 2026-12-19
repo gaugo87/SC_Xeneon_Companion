@@ -2,6 +2,8 @@
 
 **A touchscreen dashboard for Star Citizen on the CORSAIR XENEON EDGE.** This standalone Windows application automatically fits the XENEON EDGE and runs independently of iCUE.
 
+**Every 3D view is generated locally from your own Star Citizen installation.** The companion renders your equipped outfit on foot and the corresponding ship, ground vehicle or powered suit when you board. The installer contains the rendering tools. Your PC builds the [3D visuals](docs/catalogues.md#how-the-3d-views-are-generated) from the game files.
+
 Set Windows to **Extend these displays**. The companion fills the first secondary display with a physical resolution of **2560 × 720**. Use the touchscreen to check a contract, switch mining modules or plan a trade while Star Citizen keeps keyboard and mouse focus.
 
 [**Download the Windows x64 installer**](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) · [Installation](docs/installation.md) · [Dashboard guide](docs/dashboard.md) · [Voice assistant](docs/assistant.md) · [Local API](docs/local-api.md) · [Build and test](docs/development.md)

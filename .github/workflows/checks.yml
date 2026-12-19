@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: windows-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   windows:
@@ -95,7 +95,9 @@ jobs:
           set -euo pipefail
           files=(SC-Xeneon-Companion-Setup-*.exe)
           [[ ${#files[@]} == 1 && "${files[0]}" =~ ^SC-Xeneon-Companion-Setup-([0-9]+\.[0-9]+\.[0-9]+)\.exe$ ]]
-          tag="v${BASH_REMATCH[1]}"
+          version="${BASH_REMATCH[1]}"
+          tag="v$version"
+          display="${version%.0}"
           exe="${files[0]}"
           sha256sum --check --strict "$exe.sha256"
           repo="$GITHUB_REPOSITORY"
@@ -112,10 +114,17 @@ jobs:
             echo "::error::Tag $tag already exists without a published release. Check the tag before retrying."
             exit 1
           fi
-          notes="Download **$exe** for Windows x64. WebView2 and Python 3.12 x64 are required for the full setup.
+          notes="**SC Xeneon Companion** is a standalone Windows dashboard that fits the CORSAIR XENEON EDGE automatically and works independently of iCUE.
 
-          Compare the installer with the attached SHA-256 checksum. The installer is unsigned.
+          Your PC generates all 3D views of outfits, ships, ground vehicles and powered suits from your installed Star Citizen files. The installer includes the rendering tools. Game assets stay on your PC.
+
+          ### Install on Windows x64
+          1. Download **$exe** and the matching checksum below.
+          2. Install WebView2 and Python 3.12 x64 if needed.
+          3. Verify the checksum, run Setup and build the local catalogue with Star Citizen closed.
+
+          The installer is unsigned.
 
           [Installation guide]($GITHUB_SERVER_URL/$repo/blob/$GITHUB_SHA/docs/installation.md) · [Dashboard guide]($GITHUB_SERVER_URL/$repo/blob/$GITHUB_SHA/docs/dashboard.md)"
           gh release create "$tag" "$exe" "$exe.sha256" --repo "$repo" --target "$GITHUB_SHA" \
-            --title "SC Xeneon Companion $tag" --notes "$notes" >> "$GITHUB_STEP_SUMMARY"
+            --title "SC Xeneon Companion $display" --notes "$notes" >> "$GITHUB_STEP_SUMMARY"

@@ -2788,7 +2788,7 @@ dependencies = [
 
 [[package]]
 name = "sc-flight-companion"
-version = "0.13.15"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",

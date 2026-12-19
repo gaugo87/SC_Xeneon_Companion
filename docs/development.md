@@ -65,7 +65,7 @@ Keep installers and release archives outside the Git source tree.
 
 ## GitHub Releases
 
-The [Windows workflow](../.github/workflows/checks.yml) runs tests and builds the x64 installer in parallel on pull requests and on every push to `main`. The **windows-x64** artifact contains the verified installer and a SHA-256 checksum for seven days.
+The [Windows workflow](../.github/workflows/checks.yml) runs tests and builds the x64 installer in parallel on pull requests and on every push to `main`. A newer push to the same branch cancels a build still in progress. The **windows-x64** artifact contains the verified installer and a SHA-256 checksum for seven days.
 
 To publish a new version, update the package version in `src-tauri/Cargo.toml`, the matching application entry in `src-tauri/Cargo.lock` and the version in `src-tauri/tauri.conf.json`. Use the same `major.minor.patch` value in all three files. Push the change to `main` and let the workflow create the tag.
 

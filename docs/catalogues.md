@@ -2,6 +2,15 @@
 
 [Home](../README.md) · [Installation](installation.md) · [Development](development.md)
 
+## How the 3D views are generated
+
+The companion generates all 3D visuals on your PC from the geometry in your installed game files. The installer includes the extraction and rendering tools. It ships without the game's 3D assets.
+
+- **Ships, ground vehicles and powered suits** use the meshes and attachment points found during the catalogue build. The renderer assembles the hull or frame, wheels and available exterior equipment. The dashboard selects the matching view from vehicle telemetry or a recognised seat.
+- **Player outfits** use a local cache of equipment meshes. When the game logs a change of clothing or armour, the companion assembles the recognised pieces on a reference body. It keeps the [last rendered outfit](dashboard.md#player-outfit) visible during seat transitions.
+
+Some variants share a model. Missing geometry, unresolved attachments or incomplete logs can leave parts out of a view. Rebuild the catalogue after a game update to refresh the models for that installation.
+
 ## Installation detection
 
 The companion looks for valid `Data.p4k` and `build_manifest.id` files under the StarCitizen directory. **LIVE** and **PTU** have independent catalogues. With `-Inspect`, the `additional` list reports other installations, including HOTFIX and EPTU. With `-List` and no channel filter, these entries carry `"supported": false`. They are excluded from extraction and active channel selection.

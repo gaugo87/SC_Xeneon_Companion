@@ -1,7 +1,7 @@
 {
   "productName": "SC Xeneon Companion",
   "identifier": "local.scflightcompanion.desktop",
-  "version": "0.13.15",
+  "version": "1.0.0",
   "build": {"frontendDist": "../dist"},
   "app": {
     "withGlobalTauri": true,
