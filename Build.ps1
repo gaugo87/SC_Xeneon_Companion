@@ -22,9 +22,17 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
 if (-not $env:LOCALAPPDATA) { throw 'LOCALAPPDATA is required.' }
 $runtime = Join-Path $env:LOCALAPPDATA 'SC Flight Companion\runtime'
 $interpreter = Join-Path $runtime 'Scripts\python.exe'
+$appRuntime = Join-Path (Split-Path -Parent $PSScriptRoot) 'runtime'
+$bundled = ((Split-Path -Leaf $PSScriptRoot) -eq 'tools') -and (Test-Path -LiteralPath $appRuntime -PathType Container)
+if ($bundled) {
+    $interpreter = Join-Path $appRuntime 'python.exe'
+    if (!(Test-Path -LiteralPath $interpreter -PathType Leaf) -or !(Test-Path -LiteralPath "$appRuntime\node.exe" -PathType Leaf)) {
+        throw 'Missing private runtime. Run the companion installer again.'
+    }
+}
 $packages = Join-Path $PSScriptRoot 'requirements.txt'
 $marker = Join-Path $runtime 'dependencies.sha256'
-$node = Join-Path $runtime 'Lib\site-packages\nodejs_wheel'
+$node = if ($bundled) { $appRuntime } else { Join-Path $runtime 'Lib\site-packages\nodejs_wheel' }
 $spec = (Get-FileHash -LiteralPath $packages -Algorithm SHA256).Hash + '-reader-1.0.4'
 $previousPath = $env:Path
 $previousBytecode = $env:PYTHONDONTWRITEBYTECODE
@@ -33,7 +41,7 @@ $previousPythonPath = $env:PYTHONPATH
 
 function Invoke-CompanionPython {
     param([string[]]$Arguments)
-    & $interpreter @Arguments
+    & $interpreter -X utf8 @Arguments
     if ($LASTEXITCODE -ne 0) { throw "SC Xeneon Companion failed (exit $LASTEXITCODE)." }
 }
 try {
@@ -64,7 +72,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect game installations.' }
         return
     }
-    if (-not (Test-Path -LiteralPath $interpreter)) {
+    if (!$bundled -and !(Test-Path -LiteralPath $interpreter)) {
         if ($Python) {
             & $Python -m venv $runtime
         } elseif (Get-Command py.exe -ErrorAction SilentlyContinue) {
@@ -77,9 +85,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Cannot create private Python environment.' }
     }
     if (-not ($List -or $Verify)) {
-        if (-not (Test-Path -LiteralPath $marker) -or
+        if (!$bundled -and (!(Test-Path -LiteralPath $marker) -or
             (Get-Content -LiteralPath $marker -Raw).Trim() -ne $spec -or
-            -not (Test-Path -LiteralPath (Join-Path $node 'node.exe'))) {
+            -not (Test-Path -LiteralPath (Join-Path $node 'node.exe')))) {
             Invoke-CompanionPython -Arguments @('-m','pip','install','--disable-pip-version-check','--only-binary=:all:','-r',$packages)
             Invoke-CompanionPython -Arguments @('-m','pip','install','--disable-pip-version-check','--no-deps','scdatatools==1.0.4')
             Set-Content -LiteralPath $marker -Value $spec -Encoding ASCII

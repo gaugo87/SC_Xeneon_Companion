@@ -1,0 +1,34 @@
+{
+  "python": {
+    "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embeddable-amd64.zip",
+    "sha256": "516a66eb4ac3e0ae7d3ec16ae637f7857b4e7e50bfd7655a66a3c483cfbc8c47"
+  },
+  "numpy==2.5.5": {
+    "url": "https://files.pythonhosted.org/packages/74/e2/494516771374b43060c1b778b371cba53d576abd3aee1275eecd73896e3b/numpy-2.5.5-cp314-cp314-win_amd64.whl",
+    "sha256": "20145b11776d2f7570cd61351b156a51d3a341822282095baa819d87272bc710"
+  },
+  "google-crc32c==1.9.1": {
+    "url": "https://files.pythonhosted.org/packages/2c/27/06c3195259a31bdb650cc1aeca66d51e8727f21b90d84ef5cdc8d14aba8a/google_crc32c-1.9.1-cp314-cp314-win_amd64.whl",
+    "sha256": "2dad6fa3455a5ea3883fc45fa78c1e8e67271b1b628d2e4988667f6b8854e055"
+  },
+  "pycryptodome==3.24.1": {
+    "url": "https://files.pythonhosted.org/packages/8c/b1/f4b32febb3a88f73744deb4b5c8187e5e5ed5a24fd4ee54d965ccbc569cf/pycryptodome-3.24.1-cp37-abi3-win_amd64.whl",
+    "sha256": "c00aa444033bac0379413728e92223c7e2f2b5b85fb3e9284fee19239b6ad8a4"
+  },
+  "zstandard==0.26.0": {
+    "url": "https://files.pythonhosted.org/packages/d2/44/bccca4a906866d880cb4adb0b5e7c1c3e40bf20a217138563f76a4b9455c/zstandard-0.26.0-cp314-cp314-win_amd64.whl",
+    "sha256": "df8111f0f6c215fd9adc7dca90249d72a6e01d34b190f0ee0f49d04cdab23e8e"
+  },
+  "nodejs-wheel-binaries==24.19.0": {
+    "url": "https://files.pythonhosted.org/packages/88/d1/e3be8fa327a795bcaf7a19cd84299e338a7bce32ff0665fdce9cfa22573c/nodejs_wheel_binaries-24.19.0-py2.py3-none-win_amd64.whl",
+    "sha256": "67e3abeb9c3830cae8c8487ae8a2af7cc27dfa75af06145cee5ca7d1857c81bd"
+  },
+  "scdatatools==1.0.4": {
+    "url": "https://files.pythonhosted.org/packages/d1/8b/fecf7e397fbedfa1ce558954167894458ffa3de9f582d67998291d7a3805/scdatatools-1.0.4.tar.gz",
+    "sha256": "917289ca636c46bbb48761b379cbe76cef8a3068701d357ba853bcedf85ffa46"
+  },
+  "node-license": {
+    "url": "https://raw.githubusercontent.com/nodejs/node/v24.19.0/LICENSE",
+    "sha256": "148eacf7863ef4329224a29398623077200a27194aa075569faf4a0a85566ca5"
+  }
+}

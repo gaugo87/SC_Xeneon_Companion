@@ -4,6 +4,8 @@
 
 ## Prerequisites
 
+These tools are for source builds. Players using [the Windows installer](installation.md#before-you-install) can skip this section.
+
 Use Windows x64, PowerShell, Git, Python 3.12 x64, WebView2, Node.js with npm and stable Rust with Cargo. For MSVC, install Visual Studio C++ Build Tools and the Windows SDK. The GNU target requires a full MinGW-w64 installation including GCC and windres.
 
 Run the commands below from the repository root. The desktop app uses Tauri 2 and TypeScript 5.9.3. Cargo resolves the versions in `src-tauri/Cargo.lock`, including the Star Citizen SDK revision listed in [NOTICE.md](../NOTICE.md). The first build requires internet access.
@@ -61,7 +63,9 @@ The optional `tests/telemetry_stub.py` scenario uses gRPC on a temporary local p
 
 Run `.\Package.ps1` with the build prerequisites and the x64 .NET Framework compiler installed. The script builds the optimised binary, includes the extraction tools and notices, and verifies unpacking in a temporary directory. The default destination is `%LOCALAPPDATA%\SC Flight Companion\packages`. Use `-Output` to select another directory outside the repository. Run the installer with `/verify` to check its payload without installing it.
 
-Keep installers and release archives outside the Git source tree.
+Packaging uses Python 3.12 on the build machine to prepare a separate embedded CPython 3.14 runtime for players. Use `-Python` to select the build interpreter. The [runtime lock](../installer/runtime-lock.json) pins download URLs and SHA-256 digests for Python, the platform wheels, reader source and Node.js licence. `-RuntimeCache` can point at a directory with previously downloaded files. The same hashes are checked on every build.
+
+The [offline check](../installer/Test-Runtime.ps1) runs with a temporary profile, an empty game folder and a PATH limited to Windows directories. It verifies the embedded interpreter, required libraries, Node.js and catalogue discovery. The installed app uses these tools from its own directory. Keep installers and release archives outside the Git source tree.
 
 ## GitHub Releases
 

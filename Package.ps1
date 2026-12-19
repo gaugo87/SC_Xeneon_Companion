@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Output, [string]$DevRoot)
+param([string]$Output, [string]$DevRoot, [string]$Python = 'python.exe', [string]$RuntimeCache)
 $ErrorActionPreference='Stop'
 $root=Join-Path $env:LOCALAPPDATA 'SC Flight Companion'
 if (!$Output) { $Output=Join-Path $root 'packages' }
@@ -12,6 +12,11 @@ try {
     $env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=build"
     $stage=Join-Path $package 'app'
     & "$PSScriptRoot\Desktop.ps1" -Release -DevRoot $DevRoot -Destination $stage
+    $runtimeArgs = @('-B', "$PSScriptRoot\installer\prepare_runtime.py", $stage)
+    if ($RuntimeCache) { $runtimeArgs += @('--cache', $RuntimeCache) }
+    & $Python @runtimeArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Private runtime preparation failed' }
+    & "$PSScriptRoot\installer\Test-Runtime.ps1" -Stage $stage
     $version=(Get-Item -LiteralPath "$stage\sc-flight-companion.exe").VersionInfo.ProductVersion
     if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid application version'}
     $file=Join-Path $Output "SC-Xeneon-Companion-Setup-$version.exe"

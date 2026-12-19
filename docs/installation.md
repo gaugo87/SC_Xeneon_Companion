@@ -2,17 +2,33 @@
 
 [Home](../README.md) · [Dashboard](dashboard.md) · [Build from source](development.md)
 
+## Before you install
+
+**Use Setup 1.0.1 or later for a self-contained installation.** Python, Node.js and the catalogue libraries are private to the companion. Setup places them under the app folder and leaves Windows PATH and any existing Python or Node.js installations alone. You can build the first catalogue offline once you have downloaded Setup and installed Star Citizen.
+
+| Requirement | What to check | What to do if missing |
+| --- | --- | --- |
+| Windows x64 | In [Settings → System → About](https://support.microsoft.com/en-us/windows/experience/find-information-about-your-windows-device), look for a 64-bit operating system and an x64-based processor under **System type**. | Use an x64 Windows PC. The installer targets this architecture. |
+| Microsoft Edge WebView2 Runtime | This displays the dashboard. [Windows 11 includes it](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). If the dashboard opens, you have it. | If Windows reports a missing runtime, open [Microsoft's WebView2 download page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/), choose **Evergreen Bootstrapper**, run it and reopen the companion. For offline installation, download **Evergreen Standalone Installer → x64** on a connected PC first. |
+| Star Citizen | For local catalogues and live play, install the game on the same PC. The LIVE installation needs a complete game archive and build manifest. | Get the [RSI Launcher](https://robertsspaceindustries.com/en/download), sign in and install **LIVE**. Let the launcher complete its downloads and close the game before building the catalogue. |
+
+Windows 11 also provides [the .NET Framework used by Setup](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-11) and Windows PowerShell for the catalogue tools. A normal installation needs neither a developer toolchain nor an iCUE plug-in.
+
+- **Live dashboard:** enable [Game Telemetry](#connect-to-star-citizen) in the game. Reading local telemetry requires no separate SDK, plug-in or online account for the companion.
+- **Voice:** optional. To enable it later, see [voice setup](assistant.md#set-up-voice) for microphone permissions, audio output and the OpenAI API key.
+- **Online features:** UEX needs a connection for fresh market data. Downloading translations and using the optional voice assistant also require a connection.
+
+> **Upgrading from 1.0.0 or a preview?** Use the [newest installer](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) to get the included runtime. Version 1.0.0 relied on a separate Python 3.12 installation. If an earlier preview is running, right-click the companion icon in the system tray and select **Quit**. Closing the window only hides it.
+
 ## Set up the XENEON EDGE
 
 SC Xeneon Companion is a standalone Windows dashboard for the **CORSAIR XENEON EDGE**. It runs independently of iCUE.
 
-1. Connect the display and enable touch input in Windows.
+1. Follow the [CORSAIR quickstart guide](https://www.corsair.com/ca/en/explorer/gamer/monitors/corsair-xeneon-edge/). Use a USB-C connection with DisplayPort Alt Mode, or HDMI for video plus USB for power and touch data. Check that tapping the screen selects an item on that display.
 2. Open **Settings → System → Display**, choose **Extend these displays** and set the XENEON EDGE to **2560 × 720** as a secondary display.
 3. The companion fills the first secondary display at that physical resolution. If there is no match, it opens a smaller window on the primary display.
 
 ## First installation
-
-Use Windows x64, WebView2 and Python 3.12 x64 with the Windows `py` launcher and `venv`. The first catalogue build downloads dependencies from PyPI. The game archive stays on your computer.
 
 1. Close Star Citizen. Open the [latest GitHub release](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest). Under **Assets**, download `SC-Xeneon-Companion-Setup-<version>.exe` and its matching `.sha256` file. The installer is unsigned. [Verify the checksum](#verify-the-installer) before running the installer. You can also [build it yourself](development.md#package-the-app).
 2. Launch the installer, then open the companion from the Start menu. Choose the interface language and select the installation to process. Use **Choose another folder…** if automatic detection misses your StarCitizen directory.
@@ -38,8 +54,8 @@ if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
 
 ## Connect to Star Citizen
 
-1. Tap the gear, then **Advanced settings**. The settings window takes keyboard focus for text entry. Choose **LIVE** or **PTU**, enter the telemetry passphrase configured in the game and select **Save & test**. With the game closed, the connection waits for the selected channel to start. **Forget** removes its saved passphrase.
-2. Start the game with telemetry enabled. The companion checks the running process, installation directory and build. If the build differs from the catalogue, refresh the corresponding channel before using its models.
+1. Launch the game and go to **Options → Comms, FOIP, VR & Head Tracking**. Set **Game Telemetry** to **Yes**. Copy the **Game Telemetry Passphrase** privately. The companion connects on this PC. Leave network access disabled. See the [RSI telemetry guide](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/).
+2. In the companion, tap the gear, open **Advanced settings**, choose the matching channel and paste the passphrase under **Game telemetry**. Select **Save & test**. The companion checks the running game and catalogue build. **Forget** clears the saved passphrase for that channel.
 3. For game controls, enable **Game Telemetry Actions** in Star Citizen. Close the game menus and return focus to the game. Check **Game focus**, then try a reversible action such as toggling the lights. Compare the displayed state with the game. A server acknowledgement only confirms receipt.
 4. Leave the seat. The centre shortcut row disappears and the right panel switches to personal actions, gestures and tracking controls. Your active tab and mining filters stay in place.
 

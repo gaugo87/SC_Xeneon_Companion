@@ -19,7 +19,9 @@ The builder searches common locations on fixed drives. For a custom library, use
 
 ## Build the LIVE catalogue
 
-[Install the prerequisites](development.md), close the game and run PowerShell from the repository root.
+**Installed companion:** close Star Citizen, open **Advanced settings → Updates** and build the LIVE catalogue. Setup 1.0.1 and later include all runtime dependencies. No command line or internet access is needed for local extraction.
+
+**Source checkout:** [install the development tools](development.md), close the game and run PowerShell from the repository root.
 
 ```powershell
 .\Build.ps1 -Channel LIVE -List
@@ -27,7 +29,7 @@ The builder searches common locations on fixed drives. For a custom library, use
 .\Build.ps1 -Channel LIVE -Verify
 ```
 
-The first run installs the libraries and Node.js in a private environment for the current Windows user. It requires access to PyPI. Routine rebuilds can run offline. If the Python launcher is missing, pass the path to Python 3.12 with `-Python` when creating the environment.
+The first source build fetches libraries and Node.js from PyPI into a private development environment. Routine rebuilds can run offline. If the Python launcher is missing, pass the path to Python 3.12 with `-Python` when creating the environment.
 
 | Option | Effect |
 | --- | --- |
@@ -87,4 +89,4 @@ Read `current.json` and resolve `generation` relative to the channel directory. 
 
 ## Sources and dependencies
 
-The Python tools read P4K, DataCore, CryXmlB and location containers. The software renderer uses Node.js and built-in modules. The reader refers to the package format constant from a separately installed copy of `scdatatools`. Community work by SC Cockpit Relay also informed the mesh format reader. Game archives, textures, extracted models, private settings and installed dependencies stay outside version control.
+The Python tools read P4K, DataCore, CryXmlB and location containers. The software renderer uses Node.js and built-in modules. The reader refers to the package format constant from the reader source included from `scdatatools`. Community work by SC Cockpit Relay also informed the mesh format reader. Game archives, textures, extracted models, private settings and installed dependencies stay outside version control.

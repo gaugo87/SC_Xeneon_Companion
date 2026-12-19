@@ -32,7 +32,10 @@ internal class Setup {
             }
         }
         foreach(var file in new [] {Binary,@"tools\Build.ps1",@"tools\build.py",@"tools\extractor\catalog.py",
-                @"tools\Options.ps1",@"tools\Update.ps1",@"licenses\starcitizen-sdk\LICENSE","NOTICE.md"})
+                @"tools\Options.ps1",@"tools\Update.ps1",@"licenses\starcitizen-sdk\LICENSE","NOTICE.md",
+                @"runtime\python.exe",@"runtime\python314.zip",@"runtime\python314.dll",
+                @"runtime\python314._pth",@"runtime\node.exe",@"runtime\LICENSE.txt",
+                @"runtime\Lib\site-packages\numpy\__init__.py"})
             if (!File.Exists(Path.Combine(stage,file))) throw new InvalidDataException(file);
         if (FileVersionInfo.GetVersionInfo(Path.Combine(stage,Binary)).ProductVersion != VersionText)
             throw new InvalidDataException("Version mismatch");
@@ -82,7 +85,7 @@ internal class Setup {
                     var question = T("Install or update SC Xeneon Companion ","Installer ou mettre à jour SC Xeneon Companion ") + VersionText +
                         " ?\n\n" + T("The app will restart. Catalogues and preferences are kept.",
                         "Le compagnon va redémarrer. Les catalogues et les préférences sont conservés.")+
-                        "\n\n"+T("Catalogue tools require Python 3.12 x64.","Les catalogues nécessitent Python 3.12 x64.");
+                        "\n\n"+T("Python and the catalogue tools are included for this app only.","Python et les outils de catalogue sont inclus pour cette application uniquement.");
                     if (MessageBox.Show(question,Name,MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK) return 0;
                 }
                 Directory.CreateDirectory(stage);

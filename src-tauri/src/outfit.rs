@@ -146,8 +146,14 @@ fn assemble(folder: &Path, ids: &[&str]) -> Option<String> {
     }
     // Same depth-buffer renderer as the reference model. No user-supplied code,
     // shell, filenames or personal data in the command line.
-    let node = PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-        .join("SC Flight Companion/runtime/Lib/site-packages/nodejs_wheel/node.exe");
+    let bundled = std::env::current_exe().ok()?.parent()?.join("runtime");
+    let node = if bundled.is_dir() {
+        bundled.join("node.exe")
+    } else {
+        // Source builds can still use the developer environment created by Build.ps1.
+        PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+            .join("SC Flight Companion/runtime/Lib/site-packages/nodejs_wheel/node.exe")
+    };
     let mut child = Command::new(node)
         .env_remove("NODE_OPTIONS")
         .env_remove("NODE_PATH")

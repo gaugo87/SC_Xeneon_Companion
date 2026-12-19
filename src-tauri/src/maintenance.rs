@@ -20,7 +20,7 @@ static RUNNING: AtomicU8 = AtomicU8::new(0);
 static LAST_SUCCESS: AtomicU8 = AtomicU8::new(0);
 const BUSY: &str = "Maintenance already running";
 const FAILED: &str = "Catalog operation failed";
-const UNAVAILABLE: &str = "Check Python 3.12 and the game installation";
+const UNAVAILABLE: &str = "Check the companion and game installations";
 const CLOSED: &str = "Close Star Citizen before continuing";
 
 // No console output, installation path or game data is exposed to the webview.

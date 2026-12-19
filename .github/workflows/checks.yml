@@ -120,8 +120,10 @@ jobs:
 
           ### Install on Windows x64
           1. Download **$exe** and the matching checksum below.
-          2. Install WebView2 and Python 3.12 x64 if needed.
+          2. Windows 11 includes WebView2. If it is missing, install the [WebView2 Evergreen Bootstrapper](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
           3. Verify the checksum, run Setup and build the local catalogue with Star Citizen closed.
+
+          **Python, Node.js and the catalogue libraries are included.** Setup keeps them private to the companion. The first catalogue build can run offline.
 
           The installer is unsigned.
 

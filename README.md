@@ -14,9 +14,12 @@ Set Windows to **Extend these displays**. The companion fills the first secondar
 
 ## Ready when you launch the game
 
-1. Prepare Windows x64, WebView2 and Python 3.12 x64. Run the **Setup** executable from [GitHub Releases](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) or [build from source](docs/development.md).
-2. Close Star Citizen and build the **LIVE** catalogue. Enter the game's telemetry passphrase or try **Demo mode** while the game is closed.
-3. In **Advanced settings**, enable **Start with Windows** and **Hide when Star Citizen exits**.
+**Setup 1.0.1 and later include Python, Node.js and the catalogue libraries.** You can build the 3D views offline. See [Before you install](docs/installation.md#before-you-install) for Windows checks and official download links.
+
+1. On a Windows x64 PC, install **LIVE** with the [RSI Launcher](https://robertsspaceindustries.com/en/download). Windows 11 includes WebView2. If the runtime is missing, install Microsoft's [WebView2 Evergreen Bootstrapper](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+2. Download the **Setup** executable from [GitHub Releases](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest). [Verify the checksum](docs/installation.md#verify-the-installer) and run Setup.
+3. Close Star Citizen and build the **LIVE** catalogue. [Enable game telemetry](docs/installation.md#connect-to-star-citizen) or try **Demo mode** while the game is closed.
+4. In **Advanced settings**, enable **Start with Windows** and **Hide when Star Citizen exits**.
 
 The companion waits in the system tray at sign-in, opens the dashboard when the game starts and hides it when you quit the game. It stays ready for the next session.
 
@@ -160,7 +163,7 @@ Open **Advanced settings → AI** to choose a voice, route the audio to a separa
 
 ## Local data and game updates
 
-The dashboard combines **local telemetry**, **game logs** and **data extracted from your own game files**. Once the dependencies are installed, these core features can run offline.
+The dashboard combines **local telemetry**, **game logs** and **data extracted from your own game files**. These core features can run offline.
 
 The companion detects installations in your StarCitizen directory, including **LIVE**, **PTU** and **HOTFIX**. LIVE and PTU have separate catalogues and telemetry connections. Other builds appear for information only. When the game updates, the companion prompts you to refresh the affected catalogue. Close the game and select **Update** to rebuild the [local data and 3D visuals](docs/catalogues.md) for ships, ground vehicles and outfits.
 
@@ -187,7 +190,7 @@ Under **Game translation**, select **Use MrKraken link** to fill in the direct U
 
 ### When the companion goes online
 
-The first catalogue build downloads dependencies. UEX requests market data, URL-based translations download the files you select, and the optional voice assistant sends audio and relevant context to OpenAI. Local catalogues, preferences and Journal databases stay in your Windows profile.
+The installer includes the tools for local catalogue builds. UEX requests market data, URL-based translations download the files you select, and the optional voice assistant sends audio and relevant context to OpenAI. Local catalogues, preferences and Journal databases stay in your Windows profile.
 
 ## Development
 

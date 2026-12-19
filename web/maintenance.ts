@@ -253,7 +253,7 @@ namespace Maintenance {
         welcome=true;step=1
         for(const c of channels)if(scan.rows?.[c]?.build)chosen.add(c)
       }
-    }catch{status="Check Python 3.12 and the game installation"}
+    }catch{status="Check the companion and game installations"}
     finally{loading=false;if(rescan){rescan=false;void check()}else paint()}
   }
   async function task(method:string,args:Record<string,unknown>,queue:Channel[]=[]){
@@ -313,7 +313,7 @@ namespace Maintenance {
     }
     section.append(text("h3",tr(welcome?"Detected installations":"Local catalogues")))
     const messageForCard=!!status&&!!scan?.rows?.[resultChannel as Channel]?.build
-    const hint=(!messageForCard&&status)||scan?.error||(scan?.game?"Close Star Citizen to update game files or rebuild catalogues.":welcome?"Requires Python 3.12 and internet for the first build.":"")
+    const hint=(!messageForCard&&status)||scan?.error||(scan?.game?"Close Star Citizen to update game files or rebuild catalogues.":welcome?"Python and the catalogue tools are included.":"")
     if(hint){
       const msg=text("p",tr(hint));msg.id="updateState";msg.setAttribute("role","status")
       section.append(msg)
