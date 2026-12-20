@@ -32,7 +32,7 @@ __TAURI__.core.invoke = async (method,args) => {
   if(method==='journal')return {current:"current",scanning:false,missing:false,partial:false,
     events:args.channel==="LIVE"?(window.planLogs||[]).filter(e=>e.seq>args.after):[]};
   if(method==='blueprints')return [
-    plan, {...plan,name:'Standard',id:'sample2',missions:0,standard:true}
+    {...plan,added:window.noBaseline?null:true}, {...plan,name:'Standard',id:'sample2',missions:0,standard:true,added:window.noBaseline?null:false}
   ];
   if(method==='blueprint_detail'){
     if(args.id==='sample1')return result;
@@ -121,7 +121,13 @@ def main():
         expect(page.locator(".bpCount")).to_have_text("7 missions")
         tap("‹  Back")
         tap("Clear search")
-        expect(page.locator(".bpFilters button")).to_have_text(["All","Mission rewards","Owned"])
+        expect(page.locator(".bpFilters button")).to_have_text(["All","Mission rewards","Owned","New"])
+        tap("New")
+        expect(page.locator(".bpEntry")).to_have_count(1)
+        expect(page.locator(".bpEntry")).to_contain_text("Test Drive")
+        tap("Test Drive")
+        tap("‹  Back")
+        expect(page.locator(".bpFilters .selected")).to_have_text("New")
         tap("Owned")
         expect(page.locator(".bpEntry")).to_have_count(1)
         expect(page.locator(".bpOwned")).to_have_count(1)
@@ -157,6 +163,11 @@ def main():
         page.evaluate("sample.game_build = 'mismatched'")
         expect(page.locator("#plans")).to_contain_text("Update the LIVE catalogue")
         expect(page.locator(".bpMat")).to_have_count(0)
+        page.evaluate("window.noBaseline=true;sample.game_build=sample.builds[0]")
+        expect(page.locator(".bpEntry")).to_have_count(2)
+        tap("New")
+        expect(page.locator("#plans")).to_contain_text("No previous catalogue")
+        expect(page.locator(".bpEntry")).to_have_count(0)
         assert not page.evaluate("commands")
         assert not errors, errors
         browser.close()

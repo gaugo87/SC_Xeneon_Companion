@@ -16,6 +16,7 @@ def catalog():
         "station": ["Power", "Engines", "Gear", "Doors", "ATC", "Cargo ATC", "Docking"],
         "mining": ["Power", "Laser type", "Module", "Consum. 1", "Consum. 2", "Consum. 3", "Jettison"],
         "salvage": ["Power", "Engines", "Left", "Right", "Fracture", "Disintegrate", "All heads"],
+        "refueling": ["Power", "Engines", "Weapons", "Shields", "Gear", "Doors", "Docking"],
     }
     groups = {"Ship systems": rows["normal"], "Station": rows["station"][4:],
               "Mining tools": rows["mining"][1:], "Salvage tools": rows["salvage"][2:],
@@ -71,7 +72,14 @@ def main():
                 page.screenshot(path=str(Path(out) / f"SC-Xeneon-{name}.png"))
 
         page.locator("#openShortcuts").click()
-        expect(tabs).to_have_count(4)
+        expect(tabs).to_have_count(5)
+        tabs.nth(4).tap()
+        assert keys() == data["defaults"]["refueling"]
+        slots.nth(6).drag_to(slots.nth(1))
+        assert keys()[1] == "Docking"
+        page.locator("#shortcutReset").tap()
+        assert keys()[-1] == "Docking"
+        tabs.nth(0).tap()
         expect(slots).to_have_count(7)
         assert keys() == data["defaults"]["normal"]
         expect(page.locator("#shortcutCount")).to_have_text(str(len(data["actions"])))
@@ -146,7 +154,7 @@ def main():
         assert not errors, errors
         assert page.evaluate("commands") == []
         browser.close()
-        print("Four shortcut profiles, icons, mouse, touch, editor isolation, save, reset and cancellation passed.")
+        print("Five shortcut profiles, icons, mouse, touch, editor isolation, save, reset and cancellation passed.")
 
 
 if __name__ == "__main__":

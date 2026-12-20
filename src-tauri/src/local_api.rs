@@ -28,6 +28,8 @@ const VIEWS: &[&str] = &[
     "reputation",
     "rewards",
     "blueprints",
+    "new_blueprints",
+    "ships",
     "mining",
     "uex",
     "prices",

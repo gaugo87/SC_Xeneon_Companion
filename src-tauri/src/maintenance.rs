@@ -122,14 +122,14 @@ mod tests {
         assert_eq!(p.phase, 4);
     }
 }
-struct Job;
+pub(crate) struct Job;
 impl Drop for Job {
     fn drop(&mut self) {
         *PROGRESS.lock().unwrap() = None;
         RUNNING.store(0, Ordering::Release)
     }
 }
-fn start(window: &WebviewWindow, id: u8) -> Result<Job, &'static str> {
+pub(crate) fn start(window: &WebviewWindow, id: u8) -> Result<Job, &'static str> {
     if window.label() != "settings" {
         return Err("Use the settings window");
     }
@@ -141,7 +141,7 @@ fn start(window: &WebviewWindow, id: u8) -> Result<Job, &'static str> {
         .map_err(|_| BUSY)?;
     Ok(Job)
 }
-fn script(name: &str) -> Result<Command, &'static str> {
+pub(crate) fn script(name: &str) -> Result<Command, &'static str> {
     let exe = env::current_exe().map_err(|_| UNAVAILABLE)?;
     let dir = exe.parent().ok_or(UNAVAILABLE)?.join("tools");
     let file = dir.join(name);
@@ -184,6 +184,7 @@ pub async fn inspection() -> Result<Value, &'static str> {
         });
         if let Ok(rows)=scan {data["rows"]=rows}
         else {data["error"]=json!(UNAVAILABLE)}
+        data["release"]=crate::updates::status();
         Ok(data)
     }).await.map_err(|_|UNAVAILABLE)?
 }

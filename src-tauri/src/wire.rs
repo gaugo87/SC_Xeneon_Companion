@@ -2,6 +2,13 @@
 //! Player identifiers, handles and debug data stay out of the webview.
 use sc_telemetry_proto::v1::{Gauge, TelemetryStreamResponse};
 use serde_json::{json, Value};
+fn gun_class(name: &str) -> Option<&str> {
+    let key = match name.rsplit_once('_') {
+        Some((base, suffix)) if suffix.len() >= 6 && suffix.bytes().all(|c| c.is_ascii_digit()) => base,
+        _ => name,
+    };
+    (!key.is_empty() && key.len() <= 150 && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')).then_some(key)
+}
 fn gauge(g: &Option<Gauge>) -> Option<Value> {
     g.as_ref().map(|g| json!({"current":g.current,"max":g.max}))
 }
@@ -62,10 +69,15 @@ pub fn display(f: &TelemetryStreamResponse) -> Value {
             }))
         }));
         json!({"state":state,"vitals":vitals,"environment":a.environment.as_ref().map(|e|json!({
-            "external_temperature":e.external_temperature,"breathable_atmosphere":e.breathable_atmosphere
+            "external_temperature":e.external_temperature,"breathable_atmosphere":e.breathable_atmosphere,
+            "ambient_radiation_rate":e.ambient_radiation_rate
         }))})
     });
     let weapons=f.weapons.as_ref().map(|w|json!({
+        "guns":w.weapons.iter().map(|g|json!({
+            "key":gun_class(&g.name),"powered":g.is_powered,
+            "ready":g.ready_to_fire,"selected":g.contained_in_preset
+        })).collect::<Vec<_>>(),
         "countermeasures":w.countermeasures.iter().map(|c|json!({"kind":c.r#type,"amount":c.amount})).collect::<Vec<_>>()
     }));
     json!({"actor":actor,"vehicle":ship,"weapons":weapons,
@@ -74,6 +86,30 @@ pub fn display(f: &TelemetryStreamResponse) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ambient_radiation_is_independent_of_air_and_missing_environment() {
+        let mut frame = crate::controls::fixture(true);
+        frame.actor.as_mut().unwrap().environment = None;
+        assert!(super::display(&frame)["actor"]["environment"].is_null());
+        for (rate, air) in [(0.0, false), (0.75, true)] {
+            frame.actor.as_mut().unwrap().environment = Some(sc_telemetry_proto::v1::ActorEnvironment {
+                ambient_radiation_rate: rate,
+                breathable_atmosphere: air,
+                ..Default::default()
+            });
+            let view = super::display(&frame);
+            let env = &view["actor"]["environment"];
+            assert_eq!(env["ambient_radiation_rate"], rate as f64);
+            assert_eq!(env["breathable_atmosphere"], air);
+        }
+    }
+
+    #[test]
+    fn gun_class_keeps_the_size_without_the_instance() {
+        assert_eq!(super::gun_class("KLWE_LaserRepeater_S5_1008735770743"), Some("KLWE_LaserRepeater_S5"));
+        assert_eq!(super::gun_class("Weapon_3"), Some("Weapon_3"));
+        assert_eq!(super::gun_class("not a class"), None);
+    }
     #[test]
     fn ground_seat_omits_instance_and_never_invents_telemetry() {
         let mut frame = crate::controls::fixture(false);

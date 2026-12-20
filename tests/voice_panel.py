@@ -64,6 +64,23 @@ def main():
         p.add_init_script(STUB+DATA+PLANS+HISTORY+MOCK+"""
         const previousInvoke=__TAURI__.core.invoke
         __TAURI__.core.invoke=async(method,args)=>{
+          if(method==='ship_stats'){
+            const rows=[
+              ["Drake Corsair","DRAK_Corsair"],
+              ["Kruger L-21 Wolf Wikelo War Special","KRIG_L21_Wolf_Collector_Military"],
+              ["Kruger L-21 Wolf","KRIG_L21_Wolf"],
+              ["Kruger L-22 Alpha Wolf","KRIG_L22_AlphaWolf"],
+              ["RSI Mantis","RSI_Mantis_GS"],
+              ["RSI Constellation Mk IV Taurus","RSI_Constellation_Taurus_GS"],
+              ["RSI Constellation Mk V Centaurus","RSI_Constellation_Mk5_Centaurus"],
+              ["Anvil F7C Hornet Mk I","ANVL_Hornet_F7C"],
+              ["Anvil F7C Hornet Mk II","ANVL_Hornet_F7C_Mk2"],
+              ["Drake Cutlass Black","DRAK_Cutlass_Black"],
+              ["Drake Cutlass Blue","DRAK_Cutlass_Blue"]
+            ]
+            return {ships:rows.map(([name,key])=>({name,key,parts:[["body",15000,true],["other",76000,false]],
+              stock:{},energy:180,physical:156})),guns:{}}
+          }
           const value=await previousInvoke(method,args)
           if(method==='blueprints')value.push({...plan,id:'locked',name:'Not learned'})
           if(method==='mining'){
@@ -165,6 +182,10 @@ def main():
                     document.elementFromPoint(r.left+dx,r.top+r.height/2)===el)
             }""")
             assert abs((mic["x"]+mic["width"]/2)-(strip["x"]+strip["width"]/2))<1
+            if foot:
+                expect(p.locator("#il3")).to_have_text("Radiation")
+                expect(p.locator("#il4")).to_have_text("Wallet")
+                assert p.locator("#il2").bounding_box()["x"]<mic["x"]<p.locator("#il3").bounding_box()["x"]
             assert p.evaluate("document.querySelectorAll('#voiceTalk').length===1")
         p.locator("#growPanel").click()
         expect(p.locator("header #voiceTalk")).to_be_visible()
@@ -280,6 +301,28 @@ def main():
         assert p.evaluate("Vocabulary.match('Monde',['Monde A','Monde B']).value")=="Monde"
         assert display({"view":"equipment","query":"Palisadéé"})=={"shown":True}
         expect(p.locator(".uxEquip strong")).to_have_text(["Palisade"])
+        for request in ["Affiche-moi le Corsair", "Affiche-moi les caractéristiques du Corsair"]:
+            assert display({"view":"ships","query":request})=={"shown":True}
+            expect(p.locator(".sgHeader strong")).to_have_text("Drake Corsair")
+        response=display({"view":"ships","ship":"Corsair","reply":"answer"})
+        assert response["hullHP"]==91000 and response["fullArmor"]["physical"]==156, response
+        for request,model in [
+            ("Wolf L21","Kruger L-21 Wolf"), ("L 21 Wolf","Kruger L-21 Wolf"),
+            ("Wolf L21 Wikelo War Special","Kruger L-21 Wolf Wikelo War Special"),
+            ("Sanctus","RSI Constellation Mk V Centaurus"),
+            ("Taurus","RSI Constellation Mk IV Taurus"),
+            ("Mantis","RSI Mantis"), ("Corser","Drake Corsair"),
+            ("Hornet F7C Mark 2","Anvil F7C Hornet Mk II"),
+        ]:
+            assert display({"view":"ships","query":request})=={"shown":True}
+            expect(p.locator(".sgHeader strong")).to_have_text(model)
+        assert display({"view":"ships","query":"Cutlass"})=={"shown":False}
+        expect(p.locator(".sgShip span")).to_have_text(["Drake Cutlass Black","Drake Cutlass Blue"])
+        for request in ["Wolf L23","Unrelated"]:
+            assert display({"view":"ships","query":request})=={"shown":False}
+            expect(p.locator(".sgHeader")).to_have_count(0)
+            expect(p.locator("#ships .mineInput")).not_to_contain_text(request)
+            assert p.locator(".sgShip").count()>0
         assert display({"view":"blueprints","query":"Test Driev","reply":"answer"})["recipe"]=="Test Drive"
         for query in ["les blueprints que je possède","mes plans","possédés","my blueprints","owned","plans obtenus"]:
             assert display({"view":"blueprints","query":query})=={"shown":True}
@@ -290,6 +333,11 @@ def main():
             owned=display({**args,"reply":"answer"})
             expected={"Standard"} if args.get("query") else {"Standard","Test Drive"}
             assert owned["filter"]=="Owned" and set(owned["examples"])==expected,owned
+        for args in [{"view":"new_blueprints"},{"view":"blueprints","query":"les nouveaux plans"},
+                     {"view":"blueprints","query":"les blueprints ajoutés dans la dernière mise à jour Star Citizen"}]:
+            fresh=display({**args,"reply":"answer"})
+            assert fresh["filter"]=="New" and fresh["examples"]==["Test Drive"],fresh
+            expect(p.locator(".bpFilters .selected")).to_have_text("New")
         assert display({"view":"blueprints","reply":"answer"})["filter"]=="All"
         expect(p.locator(".bpFilters .selected")).to_have_text("All")
         route={"view":"routes","ship":"C2","query":"Levski"}

@@ -18,6 +18,23 @@ __TAURI__.core.invoke=async(method,args)=>{
   if(method!=="mission_info")return beforeMissions(method,args);
   requests.push(args.id);
   if(args.id==="unknown")return null;
+  if(args.id.startsWith("fuel")){
+    const requested_fuel=({fuel:"Both",fuelH:"Hydrogen",fuelQ:"Quantum",fuelMissing:"Both"})[args.id]
+    const constants={}
+    if(requested_fuel!=="Quantum")constants.fuelrate="960"
+    if(requested_fuel!=="Hydrogen"&&args.id!=="fuelMissing")constants.qtfuelrate="2160"
+    return {rank:null,gain:null,ranks:[],rewards:[],alternate_brief:true,title:"Convoy",
+      hints:{objectives:["Go to ~mission(Location)"],constants,requested_fuel},
+      brief:"~mission(Location) : <EM4>~mission(FuelRate)</EM4> aUEC par SCU d’Hydrogène et de  <EM4>[QTFuelRate] aUEC par SCU de Quantum </EM4>, merci."}
+  }
+  if(args.id==="escort")return {rank:null,gain:null,ranks:[],rewards:[],alternate_brief:true,
+    title:"Protect ~mission(Objects) and Escort Employees <EM4>[100 Rep] [BP]</EM4>",
+    hints:{objectives:["Go to ~mission(Location)"],constants:{scripamount:"2"}},
+    brief:"Protection : <EM4>~mission(Objects)</EM4> / [objects]. Lieu : ~mission(Lieu|Adress). Prime : ~mission(ScripAmount)."};
+  if(args.id==="order")return {rank:null,gain:null,ranks:[],rewards:[],alternate_brief:true,
+    hints:{objectives:["Deliver ~mission(amount)/~mission(total) ~mission(item) to ~mission(Destination|ListAll)"],
+      constants:{system:"Nyx",hint_tool:"Mining tool"}},
+    brief:"Système : [system]. Destination : ~mission(Destination). ~mission(Hint_Tool) / ~mission(UnknownField). [BP]"};
   if(args.id==="sections")return {rank:"Applicant",gain:null,ranks:[],rewards:[],
     hints:{objectives:[],constants:{targetname:"Pilot // Alias //",location:"Depot"}},
     brief:"Dispatch\\n// NOTIFICATION //\\nNom : ~mission(TargetName)\\nRisque : [danger]\\n\\n"+
@@ -149,7 +166,7 @@ def main():
             current:"Locate and neutralize Pilot Two at Depot."}""")
         expect(summary).to_contain_text("NAME: Pilot Two SYSTEM: Nyx RISK: Low risk LAST KNOWN LOCATION: Depot")
         page.evaluate("sample.contract.current='Wait for information'")
-        expect(summary).to_contain_text("NAME: [target name]")
+        expect(summary).to_contain_text("NAME: —")
         expect(summary).to_contain_text("LAST KNOWN LOCATION: —")
         page.evaluate("""window.objectiveIndex={families:{bounty:'ContractTemplate.Bounty'},
             scopes:{'ContractTemplate.Bounty':['travelobjective_short']},
@@ -179,10 +196,38 @@ def main():
         expect(page.locator(".msNow")).to_have_text("Neutralize Pilot One")
         expect(page.locator(".msDone")).to_contain_text("Go to Terraformer")
         tap("Back to mission")
+        page.evaluate("""sample.contract={...sample.contract,id:'escort',
+            title:'Protect Fuel Tanks and Escort Employees [100 Rep] [BP]',
+            current:'Go to Asteroid Mining Base',history:[]}""")
+        expect(summary).to_contain_text("Protection : Fuel Tanks / Fuel Tanks. Lieu : Asteroid Mining Base. Prime : 2.")
+        tap("Full briefing")
+        expect(full).to_contain_text("Fuel Tanks / Fuel Tanks")
+        tap("Back to mission")
+        hydrogen = "960 aUEC par SCU d’Hydrogène"
+        quantum = "2160 aUEC par SCU de Quantum"
+        for job, rates in [("fuel", hydrogen+" et de "+quantum), ("fuelH", hydrogen), ("fuelQ", quantum),
+                           ("fuelMissing", hydrogen+" et de "+quantum.replace("2160", "—"))]:
+            page.evaluate("id=>sample.contract={...sample.contract,id,title:'Convoy'}", job)
+            # Wait for the full clause. The previous mixed job can already
+            # contain the first rate while the next snapshot is in flight.
+            ending = ", merci." if job in ("fuelH", "fuelQ") else " , merci."
+            expected = "Asteroid Mining Base : "+rates+ending
+            expect(summary).to_contain_text(expected)
+            tap("Full briefing")
+            expect(full).to_contain_text(expected)
+            if job in ("fuelH", "fuelQ"):
+                expect(full).not_to_contain_text("Quantum" if job=="fuelH" else "Hydrogène")
+            tap("Back to mission")
+        page.evaluate("""sample.contract={...sample.contract,id:'order',title:'Order',
+            current:'Deliver 0/7 SCU of Aluminum to Levski',history:['Deliver 0/6 SCU of Quartz to Levski']}""")
+        expect(summary).to_contain_text("Système : Nyx. Destination : Levski. Mining tool / —. [BP]")
+        page.evaluate("""sample.contract.history.push('Deliver 0/7 SCU of Copper to Elsewhere')""")
+        expect(summary).to_contain_text("Destination : —.")
+        assert page.evaluate("ObjectiveText.display('Deliver ~mission(Item) to [location]','order','2')") == "Deliver — to —"
         page.evaluate("sample.contract={...sample.contract,id:'sections',current:'Fly home',history:[]}")
         headings = ["NOTIFICATION", "DERNIÈRE LOCALISATION CONNUE", "NOTES"]
         expect(summary.locator("h3")).to_have_text(headings)
-        expect(summary.locator(".msSection").first.locator("p")).to_have_text("Nom : Pilot // Alias //\nRisque : [danger]")
+        expect(summary.locator(".msSection").first.locator("p")).to_have_text("Nom : Pilot // Alias //\nRisque : —")
         assert page.locator("#missions").evaluate("e => e.scrollHeight <= e.clientHeight+1")
         scroller = page.locator("#missions .touchList")
         assert scroller.evaluate("""e=>{
@@ -196,7 +241,7 @@ def main():
         assert scroller.evaluate("e=>e.scrollTop===0")
         for value in ["Dispatch","https://example.org/a/b","sector A / B","End // unfinished"]:
             expect(full).to_contain_text(value)
-        expect(full.locator("mark")).to_have_text(["Pilot // Alias //", "[danger]", "Depot"])
+        expect(full.locator("mark")).to_have_text(["Pilot // Alias //", "—", "Depot"])
         tap("Back to mission")
         expect(summary.locator("h3")).to_have_text(headings)
         assert scroller.evaluate("e=>e.scrollTop>0")
@@ -209,7 +254,8 @@ def main():
         expect(page.locator(".msEmpty")).to_contain_text("No tracked contract")
         page.evaluate("sample.frame=null")
         expect(page.locator(".msEmpty")).to_contain_text("Waiting for telemetry")
-        assert page.evaluate("requests")==["mission-a","mission-b","ambush","bounty","bounty","bounty","bounty","bounty","bounty","sections","unknown"]
+        assert page.evaluate("requests")==["mission-a","mission-b","ambush","bounty","bounty","bounty","bounty","bounty","bounty","escort",
+                                           "fuel","fuelH","fuelQ","fuelMissing","order","sections","unknown"]
         assert not page.evaluate("commands")
         assert not errors, errors
         browser.close()

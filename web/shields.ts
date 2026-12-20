@@ -1,5 +1,4 @@
-// Orthographic ship view with four curved panels on a shallow 3D shell.
-// SDK order: front, rear, port, starboard. A bubble uses the same value all around.
+// Halo arcs follow the SDK face order: front, rear, port, starboard.
 namespace ShieldField {
   const tau=Math.PI*2
   const clamp=(n:number)=>Math.max(0,Math.min(1,n))
@@ -8,85 +7,96 @@ namespace ShieldField {
   let key="",faces:Face[]=[],raf=0,stamp=0,simulation=false
   let canvas:HTMLCanvasElement,ctx:CanvasRenderingContext2D
   let mesh:Panel[]=[]
-  type Panel={lo:number,hi:number,source:number,outer:Path2D,base:Path2D}
-  // Project a superellipsoid with the crest closer to the viewer. The tapered
-  // ends keep each quadrant legible even when all emitters have the same charge.
-  function point(a:number,t:number):[number,number]{
-    const curve=(u:number)=>Math.sign(u)*Math.abs(u)**.78
-    const lat=(1-t)*.65,z=88*Math.sin(lat)
-    const r=Math.cos(lat)*880/(880-z)
-    return [191*r*curve(Math.sin(a)),-145*r*curve(Math.cos(a))+.063*z]
+  type Panel={mid:number,half:number,source:number,outer:Path2D,inner:Path2D,ticks:Path2D}
+  const curve=(x:number)=>Math.sign(x)*Math.abs(x)**.89
+  function point(angle:number,radius=1):[number,number]{
+    return [199*curve(Math.sin(angle))*radius,-141*curve(Math.cos(angle))*radius]
   }
-  function arc(path:Path2D,lo:number,hi:number,t:number,move:boolean){
-    const steps=34
+  function arc(mid:number,span:number,radius:number,taper=false){
+    const path=new Path2D()
+    const steps=Math.max(8,2*Math.ceil(46*span))
     for(let i=0;i<=steps;i++){
-      const a=lo+(hi-lo)*i/steps
-      const [x,y]=point(a,t)
-      if(!i&&move)path.moveTo(x,y)
-      else path.lineTo(x,y)
+      const u=2*i/steps-1
+      const r=taper ? .93+.07*Math.abs(u)**1.85 : radius
+      const [x,y]=point(mid+span*u,r)
+      if(i)path.lineTo(x,y)
+      else path.moveTo(x,y)
     }
-  }
-  function strip(lo:number,hi:number,inside:number,outside:number){
-    const p=new Path2D()
-    arc(p,lo,hi,inside,true)
-    arc(p,hi,lo,outside,false)
-    p.closePath()
-    return p
+    return path
   }
   function panels(count:number){
     const parts:Panel[]=[]
-    function add(a:number,b:number,source:number){
-      const outer=new Path2D()
-      arc(outer,a,b,1,true)
-      parts.push({lo:a,hi:b,source,outer,base:strip(a,b,0,1)})
+    function add(lo:number,hi:number,source:number){
+      const mid=(lo+hi)/2,half=(hi-lo)/2
+      const ticks=new Path2D()
+      const n=half<.4?4:8
+      for(let i=0;i<=n;i++){
+        const angle=lo+(hi-lo)*i/n
+        ticks.moveTo(...point(angle,.995))
+        ticks.lineTo(...point(angle,1.021))
+      }
+      parts.push({mid,half,source,ticks,outer:arc(mid,half,1),inner:arc(mid,half,.958)})
     }
     for(const [a,side] of [[0,0],[tau/2,1],[-tau/4,2],[tau/4,3]]){
-      const start=a-tau/8+.047,end=a+tau/8-.047
+      const start=a-tau/8+.045,end=a+tau/8-.045
       if(count===2&&side>=2){
+        // The side halves belong to the same emitter as the adjacent nose or tail.
         add(start,a-.012,side===2?1:0)
         add(a+.012,end,side===2?0:1)
       }else add(start,end,count===1?0:side)
     }
     return parts
   }
+  const palette:[number,number[]][]=[
+    [0,[253,79,80]],[.22,[255,102,90]],[.48,[255,180,89]],
+    [.6,[255,213,122]],[.79,[92,205,255]],[1,[82,232,255]]
+  ]
   function tint(level:number){
-    const t=clamp(level/.88)
-    return [255-174*t*t,61+138*t,77+178*t].map(Math.round).join(",")
+    const i=Math.max(1,palette.findIndex(([stop])=>level<=stop))
+    const [lo,a]=palette[i-1],[hi,b]=palette[i]
+    const rgb=a.map((v,j)=>Math.round(v+(b[j]-v)*(level-lo)/(hi-lo)))
+    return (alpha:number,white=0)=>{
+      const color=white?rgb.map(v=>Math.round(v+(255-v)*white)):rgb
+      return "rgba("+color.join(",")+","+alpha+")"
+    }
   }
-  function drawPanel(p:Panel,level:number,loss:number,charge:number){
-    const mid=(p.lo+p.hi)/2
-    const span=(p.hi-p.lo)/2*(.22+.78*level)
-    const lo=mid-span,hi=mid+span
-    const tone=tint(level),base=p.base
-    const paint=(rgb:string,alpha:number)=>"rgba("+rgb+","+clamp(alpha)+")"
-    const bright=[255-89*level,164+77*level,154+101*level].map(Math.round).join(",")
-    ctx.fillStyle="rgba(33,81,114,.07)";ctx.fill(base)
-    ctx.lineWidth=.85;ctx.strokeStyle="rgba(97,168,207,.26)";ctx.stroke(base)
-    if(level>0){
-      const depth=level**.76
-      const powered=strip(lo,hi,0,depth)
-      const color=ctx.createLinearGradient(...point(mid,0),...point(mid,1))
-      color.addColorStop(0,paint(tone,.40-level*.18))
-      color.addColorStop(.43,paint(tone,.58-level*.13))
-      color.addColorStop(.84,paint(tone,.19+level*.08))
-      color.addColorStop(1,paint(bright,.48))
-      ctx.fillStyle=color;ctx.fill(powered)
-      // A thin advancing edge indicates the current level. No numbers on the ship.
-      const crest=new Path2D()
-      arc(crest,lo,hi,depth,true)
-      ctx.lineWidth=1.35;ctx.strokeStyle=paint(tone,.44+level*.34);ctx.stroke(crest)
-      ctx.strokeStyle=paint(bright,.18+.14*level);ctx.lineWidth=1;ctx.stroke(powered)
-      if(charge>0){
-        ctx.fillStyle=paint(bright,charge*.52)
-        ctx.fill(strip(lo,hi,Math.max(0,depth-.14),depth))
-        ctx.strokeStyle=paint(bright,charge*.95);ctx.lineWidth=2;ctx.stroke(crest)
-      }
+  function line(path:Path2D,color:string,width:number,blur=0){
+    ctx.strokeStyle=color;ctx.lineWidth=width
+    if(blur){ctx.shadowColor=color;ctx.shadowBlur=blur}
+    ctx.stroke(path)
+    if(blur)ctx.shadowBlur=0
+  }
+  function drawPanel(p:Panel,level:number){
+    const guide="rgba(99,165,208,.32)"
+    line(p.outer,guide,1)
+    line(p.inner,"#3161837d",.7)
+    line(p.ticks,guide,1.1)
+    if(level<=0)return
+    // Draw the same geometry for charging and loss. Only the current level
+    // determines the tint and length, so repeated updates cannot restart a flash.
+    const {mid,half}=p,span=half*(.025+.975*level),color=tint(level)
+    const outer=arc(mid,span,1),inner=arc(mid,span,1,true)
+    const band=new Path2D(outer)
+    band.addPath(inner)
+    const wash=ctx.createLinearGradient(...point(mid,.79),...point(mid,1.02))
+    wash.addColorStop(0,color(0))
+    wash.addColorStop(.8,color(.07))
+    wash.addColorStop(1,color(.44))
+    ctx.fillStyle=wash;ctx.fill(band,"evenodd")
+    line(outer,color(.9),1.9,14)
+    line(arc(mid,span,.997),color(.95,.55),.8)
+    line(inner,color(.65),.9)
+    const tips=new Path2D()
+    for(const a of [mid-span,mid+span]){
+      const [x,y]=point(a)
+      tips.moveTo(x+2.1,y)
+      tips.arc(x,y,2.1,0,tau)
     }
-    ctx.lineWidth=1;ctx.strokeStyle=paint(tone,.1+.23*level);ctx.stroke(p.outer)
-    if(loss>0){
-      ctx.fillStyle=paint("255,78,65",loss*.42);ctx.fill(base)
-      ctx.strokeStyle=paint("255,111,99",loss);ctx.stroke(p.outer)
-    }
+    ctx.fillStyle=color(.99,.52);ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=8
+    ctx.fill(tips);ctx.shadowBlur=0
+    const [x,y]=point(mid,.91)
+    ctx.beginPath();ctx.moveTo(x-3.1,y);ctx.lineTo(x,y-3.1);ctx.lineTo(x+3.1,y);ctx.lineTo(x,y+3.1)
+    ctx.fillStyle=color(.85,.2);ctx.fill()
   }
   const progress=(f:Face,now:number)=>f.duration?clamp((now-f.start)/f.duration):1
   function value(f:Face,now:number){
@@ -101,12 +111,9 @@ namespace ShieldField {
     ctx.clearRect(-258,-155,516,310)
     let moving=false
     for(const p of mesh){
-      const f=faces[p.source],pct=value(f,now)
-      const t=motion.matches?1:progress(f,now)
-      const loss=f.to<f.from?(1-t)**1.65:0
-      const gain=f.to>f.from?Math.sin(t*Math.PI):0
-      drawPanel(p,motion.matches?f.to:pct,loss,gain)
-      moving||=t<1
+      const f=faces[p.source]
+      drawPanel(p,motion.matches?f.to:value(f,now))
+      moving||=!motion.matches&&progress(f,now)<1
     }
     canvas.dataset.state=moving?"moving":"steady"
     if(moving)raf=requestAnimationFrame(paint)

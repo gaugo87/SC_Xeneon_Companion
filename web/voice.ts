@@ -107,7 +107,7 @@ namespace Voice {
     get("voiceForget").onclick=()=>void save(true)
   }
   type Args=Record<string,unknown>
-  const views=["journal","completed","last_completed","contracts","accepted","brief","objectives","reputation","rewards","blueprints","owned","mining","prices","routes","equipment"]
+  const views=["journal","completed","last_completed","contracts","accepted","brief","objectives","reputation","rewards","blueprints","owned","new_blueprints","mining","prices","routes","equipment","ships"]
   const topics=["location","vitals","ship","fuel","shield","speed","quantum","countermeasures","crime","current_view"]
   const text={type:"string"},integer={type:"integer",minimum:0}
   const choice=(values:string[])=>({type:"string",enum:values})
@@ -137,9 +137,9 @@ namespace Voice {
     const search=currentSearch()
     const options=[
       tool("display","Open a view. query is a resource in English (Gold, Gold (Ore)), a city or terminal, an item, plan, ore, journal filter or route origin. buy is true for player buying from a terminal. Omit ship unless explicitly requested. Use completed for the list of successful contracts (contrats réussis, complétés, missions terminées), last_completed only for the single latest success. For routes, an origin and a ship or free SCU suffice. Never ask for a destination or budget unless the user asks you to choose one. Levski with a C2 means query Levski, ship C2, no to or budget. The ore is Torite.",{
-        view:{...choice(views),description:"Use owned for mes plans, mes blueprints, les blueprints que je possède, plans obtenus, my blueprints. Use blueprints for the full catalogue."},
+        view:{...choice(views),description:"Use new_blueprints for nouveaux plans, blueprints ajoutés depuis la dernière mise à jour, new blueprints in the latest game patch. Use owned for mes plans, mes blueprints, les blueprints que je possède, plans obtenus, my blueprints. Use blueprints for the full catalogue."},
         owned:{type:"boolean",description:"True only for owned blueprints, including plans que je possède."},
-        query:{...text,description:"For plans include the item name only. Omit for all owned blueprints. For routes, departure terminal only."},
+        query:{...text,description:"For ships pass the model as heard, including its number and variant, even if spelling or word order is uncertain. The local catalogue finds the match. For plans include the item name only. Omit for all owned blueprints. For routes, departure terminal only."},
         to:{...text,description:"Optional route destination. Omit for all destinations."},ship:text,category:text,family:choice(["Military","Civilian","Industrial","Competition","Stealth"]),
         grade:choice(["A","B","C","D"]),system:choice(["Stanton","Nyx","Pyro"]),scu:{...integer,description:"Omit to use the ship's cargo capacity."},
         budget:{...integer,description:"Optional aUEC limit only if explicitly stated. Omit for unlimited. Zero is no funds."},buy:{type:"boolean"},expand:{type:"boolean"},
@@ -192,6 +192,11 @@ namespace Voice {
     let target=short(a.view),q=short(a.query)
     if((target==="journal"||target==="contracts")&&Journal.isCompletedFilter(q))target="completed"
     if(!views.includes(target))return {shown:false}
+    if(target==="blueprints"||target==="new_blueprints"){
+      const request=q.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").trim()
+      const fresh=/^(?:(?:les|the|tous les|all) )?(?:(?:nouveaux|new) (?:plans?|blueprints?)|(?:plans?|blueprints?) (?:ajoutes?|nouveaux|added))(?: (?:dans|depuis|de|in|from|since|au|du|lors de) (?:la |le |the )?(?:derniere? |latest |last )?(?:mise a jour|maj|patch|update)(?: (?:du jeu|star citizen|de star citizen))?)?[.!?]?$/
+      if(fresh.test(request)){target="new_blueprints";q=""}
+    }
     if(target==="blueprints"||target==="owned"){
       const name=ownedBlueprints(q)
       if(name!==undefined||a.owned===true)target="owned"
@@ -201,7 +206,7 @@ namespace Voice {
     if(sys&&!["Stanton","Nyx","Pyro"].includes(sys))return {shown:false}
     if(sys&&["mining","equipment","prices"].includes(target)&&(!q||q.toLowerCase()===sys.toLowerCase())
       &&!a.category&&!a.grade&&!a.ship&&!a.family&&currentSearch())return applySystem(sys)
-    if(q&&(target==="mining"||target==="owned"||target==="blueprints")){
+    if(q&&(target==="mining"||target==="owned"||target==="new_blueprints"||target==="blueprints")){
       const owner=turn
       const match=await (target==="mining"?Mining.spokenName(q):Blueprints.spokenName(q))
       if(owner!==turn)return {shown:false}
@@ -214,9 +219,11 @@ namespace Voice {
       case "completed":Journal.navigate("Completed");break
       case "last_completed":return Journal.latestCompleted()
       case "journal":Journal.navigate(q);break
-      case "owned":Blueprints.showOwned(q);return Blueprints.displayed()
+      case "new_blueprints":Blueprints.filtered("New",q);return Blueprints.displayed()
+      case "owned":Blueprints.filtered("Owned",q);return Blueprints.displayed()
       case "blueprints":Blueprints.navigate(q);if(a.reply==="answer")return Blueprints.displayed();break
       case "mining":return Mining.navigate(q,sys)
+      case "ships":return ShipGuide.navigate(q||short(a.ship),true)
       case "prices":case "routes":case "equipment":{
         const search=await Market.spokenSearch(target,{query:q,system:sys,ship:short(a.ship),category:short(a.category),family:short(a.family),
           grade:short(a.grade),to:short(a.to),buy:a.buy===true,scu:number(a.scu),budget:number(a.budget),shops:true})

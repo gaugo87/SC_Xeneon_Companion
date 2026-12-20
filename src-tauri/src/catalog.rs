@@ -139,6 +139,26 @@ pub struct Model {
 }
 
 #[tauri::command]
+pub async fn ship_stats(channel: Channel, expected: String) -> Result<serde_json::Value, &'static str> {
+    let (dir, build) = active(channel).ok_or("Catalogue unavailable")?;
+    if build != expected {
+        return Err("Build mismatch");
+    }
+    let path = dir.join("ship-stats.json");
+    let error = "Rebuild the catalogue for ship data";
+    if fs::metadata(&path).map_err(|_| error)?.len() > 8_000_000 {
+        return Err(error);
+    }
+    let stats: serde_json::Value = serde_json::from_slice(&fs::read(path).map_err(|_| error)?)
+        .map_err(|_| error)?;
+    if stats["schema"] != 2 || stats["build"] != build || stats["channel"] != channel.name()
+        || !stats["ships"].is_array() || !stats["guns"].is_object() {
+        return Err(error);
+    }
+    Ok(stats)
+}
+
+#[tauri::command]
 pub async fn model(
     channel: Channel,
     class_name: String,

@@ -1,5 +1,5 @@
 namespace Blueprints {
-  type Plan={id:string,tier:number,name:string,product:string,seconds:number|null,missions:number,standard:boolean}
+  type Plan={id:string,tier:number,name:string,product:string,seconds:number|null,missions:number,standard:boolean,added?:boolean|null}
   type Entry=Plan&{label:string,search:string,alt:string}
   type Material={name:string,quantity:number|null,unit:string,quality:number|null,optional:boolean,choice:number|null}
   type Mission={title:string,giver:string,variants:number,rank:string|null,pool:number|null,once:boolean}
@@ -69,6 +69,7 @@ namespace Blueprints {
     if(get("plans").hidden||!entries||error)return {shown:false,status:error||"Unavailable"}
     if(selected&&detail)return {shown:true,recipe:selected.label,materials:detail.materials.slice(0,12),
       incomplete:detail.incomplete||detail.materials.length>12,possibleMissions:detail.sources.length}
+    if(filter==="New"&&!hasBaseline())return {shown:true,filter,comparisonAvailable:false,status:tr(noBaseline)}
     const found=matches(query)
     return {shown:true,filter,count:found.length,examples:found.slice(0,6).map(p=>p.label)}
   }
@@ -78,9 +79,9 @@ namespace Blueprints {
     if(entries?.some(e=>e.search.includes(q)||titleKey(e.label)===titleKey(value)))return {value} as Vocabulary.Match
     return Vocabulary.match(value,entries?.map(e=>e.label)??[])
   }
-  export function showOwned(name:string){
+  export function filtered(which:"Owned"|"New",name:string){
     selected=undefined;link=undefined;detail=undefined;choosing=false;mode="list"
-    filter="Owned";query=name
+    filter=which;query=name
     LeftPanel.show("plans")
   }
   export function navigate(name:string){
@@ -156,9 +157,11 @@ namespace Blueprints {
     if(choosing||mode==="missions"){choosing=false;mode="recipe";draw();return}
     epoch++;selected=undefined;detail=undefined;mode="list";error="";draw()
   }
+  const noBaseline="No previous catalogue for this channel. Compare after the next game update."
+  const hasBaseline=()=>entries?.some(p=>p.added!=null)
   function matches(text:string){
     const q=normalize(text)
-    const results=(entries??[]).filter(p=>(filter==="All"||(filter==="Missions"?p.missions>0:owned.has(p)))
+    const results=(entries??[]).filter(p=>(filter==="All"||(filter==="Missions"?p.missions>0:filter==="New"?p.added===true:owned.has(p)))
       &&(!q||normalize(p.label).includes(q)||p.search.includes(q)))
     if(q){
       const score=(e:Entry)=>{const n=normalize(e.label);return n===q?0:n.startsWith(q)?1:n.includes(q)?2:3}
@@ -193,7 +196,7 @@ namespace Blueprints {
     const results=matches(draft)
     const list=element("div","mineSuggestions")
     const menu=PanelScroll.list("Plan suggestions",filter+"/"+draft,list,results,p=>row(p,true),65)
-    if(!results.length)list.append(element("p","",tr("No plans match these filters.")))
+    if(!results.length)list.append(element("p","",tr(filter==="New"&&!hasBaseline()?noBaseline:"No plans match these filters.")))
     const actions=element("div","mineActions")
     actions.append(btn(tr("Show matches  ·  ")+amount(results.length),"selected",()=>{
       query=draft;mode="list";draw()
@@ -209,7 +212,7 @@ namespace Blueprints {
     bar.append(input)
     if(query)bar.append(btn("×","mineClear",()=>{query="";draw()},tr("Clear search")))
     const filters=element("div","bpFilters")
-    for(const f of ["All","Missions","Owned"]){
+    for(const f of ["All","Missions","Owned","New"]){
       const option=btn(f==="Missions"?tr("Mission rewards"):tr(f),f===filter?"selected":"",()=>{filter=f;draw()})
       option.setAttribute("aria-pressed",String(f===filter))
       filters.append(option)
@@ -222,14 +225,19 @@ namespace Blueprints {
       summary=historyStatus||[base?amount(base)+tr(" default"):"",results.length>base?amount(results.length-base)+tr(" from journal"):""]
         .filter(Boolean).join("  ·  ")
     }
-    cap.append(element("strong","",amount(results.length)+" "+(results.length===1?tr("BLUEPRINT"):tr("BLUEPRINTS"))),
+    const missing=filter==="New"&&!hasBaseline()
+    cap.append(element("strong","",(missing?"—":amount(results.length))+" "+(results.length===1?tr("BLUEPRINT"):tr("BLUEPRINTS"))),
       element("span","",summary))
     if(filter==="Owned"&&unmatched.length&&!query){
       const open=LeftPanel.link(tr("Unmatched")+" · "+unmatched.length,"history",()=>{mode="unmatched";draw()})
       cap.append(open)
     }
     const list=element("div","bpResults")
-    if(!results.length)list.append(element("p","",filter==="Owned"?tr("No known owned blueprint matches."):tr("No matching blueprint.")),btn(tr("Clear filters"),"",()=>{filter="All";query="";draw()}))
+    if(!results.length){
+      const empty=missing?noBaseline:filter==="New"&&!query?"No blueprints added since the previous catalogue.":
+        filter==="Owned"?"No known owned blueprint matches.":"No matching blueprint."
+      list.append(element("p","",tr(empty)),btn(tr("Clear filters"),"",()=>{filter="All";query="";draw()}))
+    }
     el.append(bar,filters,cap,PanelScroll.list("Blueprints",filter+"/"+query,list,results,p=>row(p),64))
   }
   function unmatchedList(el:HTMLElement){

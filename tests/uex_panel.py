@@ -66,6 +66,9 @@ def main():
         assert p.evaluate("result.signatures[0].rs") == 11700
         assert p.evaluate("fetches.length") == 0
         original = p.locator("article").bounding_box()
+        assert abs(original["x"] - 2560 * .285) < 1
+        assert abs(original["width"] - 2560 * .45) < 1
+        assert abs(original["x"] + original["width"] - 2560 * .735) < 1
         click = lambda name: p.get_by_text(name, exact=True).last.click()
         p.locator("#mine .mineReturn .navLink").last.click()
         expect(p.locator(".uxLine")).to_contain_text(["Levski"])

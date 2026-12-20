@@ -95,6 +95,8 @@ struct Reward {
 struct BriefHints {
     objectives: Vec<String>,
     constants: std::collections::BTreeMap<String, String>,
+    // Missing rates are not proof that a fuel is out of scope.
+    requested_fuel: Option<String>,
 }
 
 fn brief_hints(db: &Connection, id: &str) -> rusqlite::Result<BriefHints> {
@@ -113,22 +115,40 @@ fn brief_hints(db: &Connection, id: &str) -> rusqlite::Result<BriefHints> {
         | "ContractTemplate.EliminateSpecific_ParentLocation_MarkerToGuide" => Some("bounty_obj_*"),
         "ContractTemplate.RecoverCargo" => Some("hauling__recovery_objective_delivery_long*"),
         _ if generator.ends_with("_RecoverItem") => Some("delivery_*_short"),
-        // The shared travel step can disappear before the wave counter is tracked.
-        "ContractTemplate.SupportAttackedShip"
-        | "ContractTemplate.ShipWaveAttack"
-        | "ContractTemplate.ShipWaveAttack_NonTraining" => None,
-        _ => return Ok(hints),
+        f if f.starts_with("ContractTemplate.ShipRefuel") => Some("ShipRefuel_obj_*"),
+        "ContractTemplate.BoardShip" => Some("BoardShip_obj_*"),
+        f if f.starts_with("ContractTemplate.DefendDestructible")
+            || f.starts_with("ContractTemplate.DefendEntitesAndEscort") =>
+        {
+            Some("DefendDestructibleEntities_Defend*")
+        }
+        f if f.starts_with("ContractTemplate.ItemResourceGathering")
+            || f.starts_with("ContractTemplate.Salvage_ResourceGathering") =>
+        {
+            Some("Industrial_Obj_*")
+        }
+        f if f.starts_with("ContractTemplate.HaulCargo_") => Some("HaulCargo_obj_*"),
+        // A family without a custom matcher can still have static properties.
+        _ => None,
     };
+    // LIKE uses the catalogue's NOCASE index. GLOB also checks literal
+    // underscores in the key, since they are single-character wildcards in LIKE.
+    let prefix = pattern.map(|s| s.replace('*', "%"));
     hints.objectives = db
         .prepare(
-            "SELECT DISTINCT value FROM localizations
-        WHERE (key GLOB ?1 OR (?1='bounty_obj_*' AND key GLOB 'LocateKill_TravelObjective_*')
-           OR key IN ('TravelObjective_Short','TravelObjective_Short,P',
-           'TravelObjective_Long','TravelObjective_Long,P'))
-        AND value LIKE '%~mission(%' ORDER BY length(value) DESC",
+            "SELECT value FROM localizations
+             WHERE key IN ('TravelObjective_Short','TravelObjective_Short,P',
+                           'TravelObjective_Long','TravelObjective_Long,P')
+               AND value LIKE '%~mission(%'
+             UNION SELECT value FROM localizations
+             WHERE ?1 IS NOT NULL AND key LIKE ?2 AND key GLOB ?1 AND value LIKE '%~mission(%'
+             UNION SELECT value FROM localizations
+             WHERE ?1='bounty_obj_*' AND key LIKE 'LocateKill%'
+               AND key GLOB 'LocateKill_TravelObjective_*' AND value LIKE '%~mission(%'",
         )?
-        .query_map([pattern], |r| r.get(0))?
+        .query_map(rusqlite::params![pattern, prefix], |r| r.get(0))?
         .collect::<Result<Vec<_>, _>>()?;
+    hints.objectives.sort_by_key(|s| std::cmp::Reverse(s.len()));
 
     // Only expose single, invariant display options. Random approval codes and
     // generated ships/locations cannot be determined from the generator alone.
@@ -139,16 +159,47 @@ fn brief_hints(db: &Connection, id: &str) -> rusqlite::Result<BriefHints> {
         SELECT json_extract(body, '$.data.' || ?2 || '.contractParams.propertyOverrides') base,
                json_extract(body, '$.data.' || ?3 || '.paramOverrides.propertyOverrides') specific
         FROM raw_records WHERE domain='contracts' AND record=?1 AND json_valid(body)
-        AND NOT EXISTS(SELECT 1 FROM variants WHERE parent_id=?4)
-    ), props AS (
+    ), supplied AS (
         SELECT p.value v FROM overrides, json_each(base) p
         UNION ALL SELECT p.value v FROM overrides, json_each(specific) p
+    ), props AS (
+        SELECT v FROM supplied
+        UNION ALL
+        -- Fuel prices normally live on the exact contract template, while
+        -- the requested fuels and quantities are set by the generator.
+        SELECT p.value FROM raw_records t, json_each(t.body, '$.data.contractProperties') p
+        WHERE ?5 GLOB 'ContractTemplate.ShipRefuel*'
+          AND t.domain='contracts' AND t.record=?5 AND json_valid(t.body)
+          AND lower(json_extract(p.value,'$.extendedTextToken')) IN
+              ('fuelrate','qtfuelrate','hydrogenfuel','qtfuel','fueltype','refuelrequest')
+          AND NOT EXISTS (
+              SELECT 1 FROM supplied s WHERE
+                lower(json_extract(s.v,'$.extendedTextToken'))=lower(json_extract(p.value,'$.extendedTextToken'))
+                OR (nullif(json_extract(p.value,'$.missionVariableName'),'') IS NOT NULL AND
+                    json_extract(s.v,'$.missionVariableName')=json_extract(p.value,'$.missionVariableName'))
+          )
     )
     SELECT lower(json_extract(v,'$.extendedTextToken')) token, json_extract(v,'$.value')
-    FROM props WHERE lower(json_extract(v,'$.extendedTextToken')) IN ('missionmaxscusize','scripamount','system','danger')
+    FROM props WHERE lower(json_extract(v,'$.extendedTextToken')) IN
+        ('missionmaxscusize','scripamount','system','danger','objects','hint_tool','hint_location',
+         'fueltype','refuelrequest','fuelrate','qtfuelrate','hydrogenfuel','qtfuel',
+         'cargogradetoken','cargoroutetoken','reputationrank')
+    AND json_type(v,'$.value')='object'
+    -- A different title or description cannot change an unrelated invariant.
+    -- Reject the particular field if a variant can override it, even by variable name.
+    AND NOT EXISTS (
+        SELECT 1 FROM variants x WHERE x.parent_id=?4 AND
+          CASE WHEN NOT json_valid(x.overrides) THEN 1 ELSE EXISTS (
+            SELECT 1 FROM json_each(x.overrides,'$.propertyOverrides') o
+            WHERE lower(json_extract(o.value,'$.extendedTextToken'))=lower(json_extract(v,'$.extendedTextToken'))
+               OR (nullif(json_extract(v,'$.missionVariableName'),'') IS NOT NULL AND
+                   json_extract(o.value,'$.missionVariableName')=json_extract(v,'$.missionVariableName'))
+          ) END
+    )
     GROUP BY token HAVING count(*)=1")?
-        .query_map(rusqlite::params![generator,group,source,id],|row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?)))?
+        .query_map(rusqlite::params![generator,group,source,id,family],|row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?)))?
         .collect::<Result<Vec<_>,_>>()?;
+    let mut fuels = None;
     for (name, raw) in props {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else {
             continue;
@@ -160,23 +211,26 @@ fn brief_hints(db: &Connection, id: &str) -> rusqlite::Result<BriefHints> {
             continue;
         }
         match (name.as_str(), value["_"].as_str()) {
-            ("scripamount", Some("MissionPropertyValue_Integer"))
+            ("scripamount" | "fuelrate" | "qtfuelrate" | "hydrogenfuel" | "qtfuel",
+                Some("MissionPropertyValue_Integer"))
                 if item["variation"].as_i64() == Some(0) =>
             {
-                if let Some(n) = item["value"].as_u64() {
+                if let Some(n) = item["value"].as_u64().filter(|&n| n > 0 || name == "scripamount") {
                     hints.constants.insert(name, n.to_string());
                 }
             }
-            (
-                "missionmaxscusize" | "system" | "danger",
-                Some("MissionPropertyValue_StringHash"),
-            ) => {
+            ("scripamount" | "fuelrate" | "qtfuelrate" | "hydrogenfuel" | "qtfuel", _) => {}
+            (_, Some("MissionPropertyValue_StringHash")) => {
                 if let Some(key) = item["textId"].as_str().and_then(|v| v.strip_prefix('@')) {
+                    if name == "refuelrequest" {
+                        fuels = key.strip_prefix("RefuelRequest_").map(str::to_owned);
+                    }
                     if let Some(label) = db
                         .query_row(
                             "SELECT min(value) FROM localizations WHERE key=?1
-                             AND trim(value)<>'' AND length(value)<=160 AND value NOT GLOB '@*'
-                             AND value NOT LIKE '%~mission(%'
+                             AND trim(value)<>'' AND length(value)<=512 AND value NOT GLOB '@*'
+                             AND (value NOT GLOB '*~*(*)*' OR ?2 IN ('refuelrequest','fueltype'))
+                             AND value NOT LIKE '%LOC_UNINITIALIZED%'
                              AND (?2<>'missionmaxscusize' OR value LIKE '% SCU')
                              HAVING count(DISTINCT value)=1",
                             rusqlite::params![key, name],
@@ -189,6 +243,31 @@ fn brief_hints(db: &Connection, id: &str) -> rusqlite::Result<BriefHints> {
                 }
             }
             _ => {}
+        }
+    }
+    if family.starts_with("ContractTemplate.ShipRefuel") {
+        // Some translated briefs inline both prices even for one-fuel jobs.
+        if !matches!(fuels.as_deref(), Some("Hydrogen" | "Both")) {
+            hints.constants.remove("fuelrate");
+            hints.constants.remove("hydrogenfuel");
+        }
+        if !matches!(fuels.as_deref(), Some("Quantum" | "Both")) {
+            hints.constants.remove("qtfuelrate");
+            hints.constants.remove("qtfuel");
+        }
+        hints.requested_fuel = fuels.filter(|kind| matches!(kind.as_str(), "Hydrogen" | "Quantum" | "Both"));
+        // The stock wording nests the same tokens in two localized labels.
+        // Expand only these fixed numeric fields, once, as plain text.
+        for field in ["refuelrequest", "fueltype"] {
+            let Some(mut label) = hints.constants.remove(field) else { continue };
+            for token in ["FuelRate", "QTFuelRate", "HydrogenFuel", "QTFuel"] {
+                let value = hints.constants.get(&token.to_ascii_lowercase())
+                    .map(String::as_str).unwrap_or("—");
+                label = label.replace(&format!("~mission({token})"), value);
+            }
+            if !label.contains("~mission(") {
+                hints.constants.insert(field.to_owned(), label);
+            }
         }
     }
     Ok(hints)
@@ -534,12 +613,67 @@ mod tests {
         }
     }
     #[test]
+    fn fuel_prices_follow_the_exact_template_and_request() {
+        use serde_json::json;
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE contracts(id,template,generator,source_field);
+            CREATE TABLE localizations(key,value);
+            CREATE TABLE raw_records(domain,record,body);
+            CREATE TABLE variants(parent_id,overrides);
+            INSERT INTO contracts VALUES('a','ContractTemplate.ShipRefueling','Board','groups[0].contracts[0]');
+            INSERT INTO localizations VALUES('RefuelRequest_Both','~mission(FuelRate) H + ~mission(QTFuelRate) QT'),
+                ('RefuelRequest_Hydrogen','~mission(FuelRate) H'),('FuelType_Both','~mission(HydrogenFuel) + ~mission(QTFuel)');").unwrap();
+        let number = |name, amount, variation| json!({"extendedTextToken":name,"value":{
+            "_":"MissionPropertyValue_Integer","options":[{"weighting":1,"value":amount,"variation":variation}]}}
+        );
+        let label = |name, key| json!({"extendedTextToken":name,"value":{
+            "_":"MissionPropertyValue_StringHash","options":[{"weighting":1,"textId":key}]}}
+        );
+        let base = json!({"data":{"contractProperties":[number("FuelRate",960,0),
+            number("QTFuelRate",2160,0),label("RefuelRequest","@RefuelRequest_Both")]}});
+        db.execute("INSERT INTO raw_records VALUES('contracts','ContractTemplate.ShipRefueling',?1)",
+            [base.to_string()]).unwrap();
+        let lookup = |props: serde_json::Value| {
+            let board = json!({"data":{"groups":[{"contracts":[{"paramOverrides":{
+                "propertyOverrides":props}}]}]}});
+            db.execute("DELETE FROM raw_records WHERE record='Board'", []).unwrap();
+            db.execute("INSERT INTO raw_records VALUES('contracts','Board',?1)", [board.to_string()]).unwrap();
+            brief_hints(&db,"a").unwrap()
+        };
+        let both = lookup(json!([label("FuelType","@FuelType_Both"),
+            number("HydrogenFuel",45,0),number("QTFuel",27,0)]));
+        assert_eq!(both.requested_fuel.as_deref(), Some("Both"));
+        let prices = both.constants;
+        assert_eq!(prices["refuelrequest"], "960 H + 2160 QT");
+        assert_eq!(prices["fueltype"], "45 + 27");
+        assert_eq!(prices["fuelrate"], "960");
+        assert_eq!(prices["qtfuelrate"], "2160");
+        let single = lookup(json!([label("RefuelRequest","@RefuelRequest_Hydrogen"),
+            number("FuelRate",420,0)]));
+        assert_eq!(single.requested_fuel.as_deref(), Some("Hydrogen"));
+        assert_eq!(single.constants["refuelrequest"], "420 H");
+        assert!(!single.constants.contains_key("qtfuelrate"));
+        let qt = lookup(json!([label("RefuelRequest","@RefuelRequest_Quantum")]));
+        assert_eq!(qt.requested_fuel.as_deref(), Some("Quantum"));
+        assert!(!qt.constants.contains_key("fuelrate"));
+        let unknown = lookup(json!([label("RefuelRequest","@LOC_UNINITIALIZED")]));
+        assert!(unknown.requested_fuel.is_none());
+        let random = lookup(json!([number("FuelRate",420,100)]));
+        assert_eq!(random.requested_fuel.as_deref(), Some("Both"));
+        assert!(!random.constants.contains_key("fuelrate"));
+        db.execute("INSERT INTO variants VALUES('a',?1)",
+            [json!({"propertyOverrides":[number("QTFuelRate",5,0)]}).to_string()]).unwrap();
+        let variant = lookup(json!([]));
+        assert_eq!(variant.constants["refuelrequest"], "960 H + — QT");
+    }
+
+    #[test]
     fn bounty_parameters_are_bound_to_one_definition_and_one_option() {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch("CREATE TABLE contracts(id,template,generator,source_field);
             CREATE TABLE localizations(key,value);
             CREATE TABLE raw_records(domain,record,body);
-            CREATE TABLE variants(parent_id);
+            CREATE TABLE variants(parent_id,overrides);
             INSERT INTO contracts VALUES('a','ContractTemplate.Bounty','Board','groups[0].contracts[0]');
             INSERT INTO localizations VALUES('system_a','System A'),('risk_a','Low risk'),
                 ('TravelObjective_Short,P','Go to ~mission(Location)'),
@@ -587,8 +721,30 @@ mod tests {
             .unwrap()
             .constants
             .contains_key("system"));
-        db.execute("INSERT INTO variants VALUES('a')", []).unwrap();
+        db.execute(
+            "INSERT INTO variants VALUES('a',?1)",
+            [r#"{"stringParamOverrides":[{"param":"Title"}]}"#],
+        )
+        .unwrap();
+        assert_eq!(brief_hints(&db, "a").unwrap().constants["danger"], "Low risk");
+        db.execute(
+            "INSERT INTO variants VALUES('a',?1)",
+            [r#"{"propertyOverrides":[{"extendedTextToken":"DANGER"}]}"#],
+        )
+        .unwrap();
         assert!(brief_hints(&db, "a").unwrap().constants.is_empty());
+
+        db.execute("UPDATE contracts SET template='ContractTemplate.Other'", [])
+            .unwrap();
+        insert(&serde_json::json!([
+            prop("Objects", "@risk_a"),
+            prop("System", "@system_a"),
+            prop("Danger", "@risk_a")
+        ]));
+        let hints = brief_hints(&db, "a").unwrap();
+        assert_eq!(hints.constants["objects"], "Low risk");
+        assert_eq!(hints.constants["system"], "System A");
+        assert!(!hints.constants.contains_key("danger"));
     }
     #[test]
     fn wave_contracts_use_shared_travel_without_assuming_a_site() {

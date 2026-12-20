@@ -2788,7 +2788,7 @@ dependencies = [
 
 [[package]]
 name = "sc-flight-companion"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -2803,6 +2803,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tempfile",
  "tokio",
  "tonic",
  "windows-sys 0.61.2",

@@ -316,6 +316,10 @@ impl Panel<'_> {
         );
     }
 
+    fn docking_request(&mut self) {
+        self.add("Docking", "REQUEST", false, false, &["v_toggle_docking_request"]);
+    }
+
     fn combat_power(&mut self, power: Option<&VehiclePowerState>) {
         self.power(
             "Weapons",
@@ -407,7 +411,9 @@ impl Panel<'_> {
                 ),
                 _ => self.add("Doors", "TOGGLE", false, false, &["v_toggle_all_doors"]),
             }
-            if combat {
+            if op == 9 {
+                self.docking_request();
+            } else if combat {
                 if let Some(settings) = flight.and_then(|v| v.settings.as_ref()) {
                     self.light_amp(settings.flight_light_amplification);
                 } else {
@@ -422,13 +428,7 @@ impl Panel<'_> {
                     false,
                     &["v_atc_loading_area_request"],
                 );
-                self.add(
-                    "Docking",
-                    "REQUEST",
-                    false,
-                    false,
-                    &["v_toggle_docking_request"],
-                );
+                self.docking_request();
             }
         }
         self.group("Flight assists");
@@ -546,7 +546,7 @@ impl Panel<'_> {
                     ],
                 );
             }
-            if !combat {
+            if !combat || op == 9 {
                 self.light_amp(a.flight_light_amplification);
             }
         }
@@ -685,6 +685,7 @@ pub fn controls(f: &TelemetryStreamResponse, available: &Available) -> Vec<Contr
 pub(crate) fn pilot_mode(f: &TelemetryStreamResponse) -> S {
     match seat(f).3 {
         7 => "mining",
+        9 => "refueling",
         11 => "salvage",
         _ if f
             .actor
@@ -719,6 +720,7 @@ pub(crate) fn shortcut_example(mode: &str) -> Vec<Control> {
     let a = f.actor.as_mut().unwrap().state.as_mut().unwrap();
     a.operator_mode = Some(match mode {
         "mining" => 7,
+        "refueling" => 9,
         "salvage" => 11,
         _ => 2,
     });
@@ -759,22 +761,31 @@ fn build(f: &TelemetryStreamResponse, available: Option<&Available>) -> Vec<Cont
                 .and_then(|v| v.state.as_ref())
                 .filter(|s| !s.class_name.is_empty() && s.r#type == 1)
             {
-                p.pilot(f, ship, op, pilot_mode(f) == "normal");
+                p.pilot(f, ship, op, matches!(pilot_mode(f), "normal" | "refueling"));
             }
         }
         "Gunner" | "Crew" => {
+            // Some manned turrets report Crew + Combat, even while the player
+            // is operating the guns. The turret frame is an explicit seat signal.
+            let turret = role == "Gunner" || f.turret.is_some() || op == 4;
             if matches!(op, 7 | 11) {
                 p.group("Quick");
                 p.work_shortcuts(op);
                 if op == 11 {
                     p.salvage_tools();
                 }
+            } else if turret {
+                p.group("Quick");
+                p.weapons(f);
             }
             p.group("Seat controls");
             p.tap("mobiGlas", "mobiglas");
             p.tap("Star map", "v_starmap");
             p.tap("Hail target", "v_target_hail");
-            if role == "Gunner" {
+            if let Some(t) = &f.turret {
+                p.light_amp(t.light_amplification);
+            }
+            if role == "Gunner" && matches!(op, 7 | 11) {
                 p.weapons(f)
             }
         }
@@ -868,6 +879,54 @@ mod tests {
     use super::*;
     fn ids(names: &[&str]) -> Available {
         names.iter().map(|n| n.to_string()).collect()
+    }
+    #[test]
+    fn turret_seat_has_seven_live_controls_without_granting_pilot_actions() {
+        let mut f = fixture(false);
+        let actor = f.actor.as_mut().unwrap().state.as_mut().unwrap();
+        actor.crew_role = 3;
+        actor.operator_mode = Some(3);
+        assert_eq!(build(&f, None).len(), 3);
+        f.turret = Some(TurretFrame::default());
+        f.weapons
+            .as_mut()
+            .unwrap()
+            .settings
+            .as_mut()
+            .unwrap()
+            .precision_lines = true;
+        let keys = build(&f, None);
+        assert_eq!(keys.iter().take_while(|c| c.group == "Quick").count(), 7);
+        assert_eq!(keys[5].state, "ON");
+        assert_eq!(keys[5].action, Some("v_weapon_pip_prec_line_off"));
+        assert!(keys
+            .iter()
+            .all(|c| c.group == "Quick" || c.group == "Seat controls"));
+        let allowed = ids(&[
+            "v_weapon_staggered_fire_on",
+            "v_light_amplification_on",
+            "v_eject",
+        ]);
+        let actions: Vec<_> = controls(&f, &allowed)
+            .iter()
+            .filter_map(|c| c.action)
+            .collect();
+        assert_eq!(
+            actions,
+            ["v_weapon_staggered_fire_on", "v_light_amplification_on"]
+        );
+        f.turret = None;
+        assert!(controls(&f, &allowed).is_empty());
+        f.actor
+            .as_mut()
+            .unwrap()
+            .state
+            .as_mut()
+            .unwrap()
+            .operator_mode = Some(4);
+        assert_eq!(build(&f, None)[0].group, "Quick");
+        f.weapons = None;
+        assert_eq!(build(&f, None).len(), 3);
     }
     #[test]
     fn only_declared_intents() {

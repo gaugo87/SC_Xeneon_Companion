@@ -95,6 +95,8 @@ internal class Setup {
                 if (Directory.Exists(app) && (!File.Exists(exe) || (File.GetAttributes(app)&FileAttributes.ReparsePoint)!=0))
                     throw new IOException(T("Unexpected installation folder.","Dossier d’installation inattendu."));
                 if (File.Exists(exe)) {
+                    if (Process.GetProcessesByName("StarCitizen").Length != 0)
+                        throw new IOException(T("Close Star Citizen before updating.","Fermez Star Citizen avant la mise à jour."));
                     var old = new Version(FileVersionInfo.GetVersionInfo(exe).ProductVersion);
                     if (old > new Version(VersionText)) throw new IOException(T("Newer version already installed.","Une version plus récente est installée."));
                     CloseApp(exe);

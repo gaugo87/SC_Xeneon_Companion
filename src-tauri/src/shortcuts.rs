@@ -13,7 +13,7 @@ use std::{
     },
 };
 
-const MODES: [&str; 4] = ["normal", "station", "mining", "salvage"];
+const MODES: [&str; 5] = ["normal", "station", "mining", "salvage", "refueling"];
 type Row = [String; 7];
 type Rows = BTreeMap<String, Row>;
 #[derive(Serialize)]
@@ -96,9 +96,12 @@ fn load(path: &Path) -> Option<Rows> {
     if fs::metadata(path).ok()?.len() > 8192 {
         return None;
     }
-    serde_json::from_slice::<Rows>(&fs::read(path).ok()?)
-        .ok()
-        .filter(valid)
+    let mut rows = serde_json::from_slice::<Rows>(&fs::read(path).ok()?).ok()?;
+    // Older preferences have four rows. Preserve all user edits without
+    // writing anything to disk until the next explicit Save.
+    rows.entry("refueling".to_owned())
+        .or_insert_with(|| LIBRARY.defaults["refueling"].clone());
+    valid(&rows).then_some(rows)
 }
 fn save(path: &Path, rows: &Rows) -> Result<(), &'static str> {
     if !valid(rows) {
@@ -236,7 +239,30 @@ fn arrange(
 mod tests {
     use super::*;
     #[test]
-    fn four_distinct_presets_and_persistence() {
+    fn refueling_overrides_station_and_preserves_four_row_settings() {
+        let defaults = &LIBRARY.defaults;
+        assert_eq!(&defaults["normal"][..6], &defaults["refueling"][..6]);
+        assert_eq!(defaults["refueling"][6], "Docking");
+        assert_eq!(defaults["normal"][6], "Light amp");
+        let mut f = controls::fixture(false);
+        f.actor.as_mut().unwrap().state.as_mut().unwrap().operator_mode = Some(9);
+        assert_eq!(controls::pilot_mode(&f), "refueling");
+        let available: Available = ["v_toggle_docking_request".to_owned()].into();
+        let items = controls::controls(&f, &available);
+        assert_eq!(items[6].action, Some("v_toggle_docking_request"));
+        assert_eq!(controls::controls(&f, &Available::new())[6].action, None);
+        let path = std::env::temp_dir().join(format!("scfc-legacy-{}.json", std::process::id()));
+        let mut legacy = defaults.clone();
+        legacy.remove("refueling");
+        legacy.get_mut("normal").unwrap().swap(0, 3);
+        fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+        let restored = load(&path).unwrap();
+        assert_eq!(restored["normal"], legacy["normal"]);
+        assert_eq!(restored["refueling"], defaults["refueling"]);
+        fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn five_distinct_presets_and_persistence() {
         let mut rows = LIBRARY.defaults.clone();
         assert!(valid(&rows));
         assert_ne!(rows["station"], rows["normal"]);

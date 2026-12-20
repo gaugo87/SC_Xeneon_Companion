@@ -1,7 +1,9 @@
 namespace Maintenance {
   type Row={state:string,build?:string,catalog?:string,language?:string}
+  type Release={automatic:boolean,checked:boolean,checking:boolean,error:string|null,version:string|null,progress:number|null}
   type Scan={first:boolean,version:string,game:boolean,running:number,lastSuccess?:number,manual:boolean,
-    translations:boolean,rows?:Record<Channel,Row>&{additional?:{channel:string,build:string}[]},error?:string}
+    translations:boolean,release?:Release,rows?:Record<Channel,Row>&{additional?:{channel:string,build:string}[]},error?:string}
+  let release:Release|undefined,checkingRelease=false,readingRelease=false
   const states:Record<string,string>={absent:"Not detected",missing:"Not built",error:"Unavailable",stale:"Update available",current:"Up to date"}
   let scan:Scan|undefined, welcome=false, step=0, busy=false, loading=false, rescan=false
   const chosen=new Set<Channel>()
@@ -67,7 +69,7 @@ namespace Maintenance {
   export function catalogueMessage(c:Channel,missing:boolean){
     return tr(missing?"Create the {channel} catalogue":"Update the {channel} catalogue").replace("{channel}",c)
   }
-  function mark(el:HTMLElement,list:Channel[]){
+  function mark(el:HTMLElement,list:string[]){
     const hint=list.length?tr("Update available")+" · "+list.join(" / "):""
     el.classList.toggle("pending",!!hint)
     el.title=hint
@@ -75,18 +77,21 @@ namespace Maintenance {
     else el.removeAttribute("aria-description")
   }
   export function indicators(){
+    const list=release?.version?[...pending,"SC Xeneon Companion "+release.version]:pending
     for(const id of ["settings","configure","openUpdates"]){
       const el=get(id)
-      if(el)mark(el,pending)
+      if(el)mark(el,list)
     }
   }
   function report(data:Scan){
+    if(data.release){release=data.release;indicators()}
     if(!data.rows)return
     pending=channels.filter(c=>needsUpdate(data.rows?.[c]?.state))
     indicators()
     notices?.postMessage(pending)
   }
   export function watch(){
+    window.addEventListener("companion-release",()=>void readRelease())
     if(notices)notices.onmessage=event=>{
       if(!Array.isArray(event.data))return
       pending=channels.filter(c=>event.data.includes(c))
@@ -106,6 +111,60 @@ namespace Maintenance {
   }
   function text(tag:string,value:string){
     const el=document.createElement(tag);el.textContent=value;return el
+  }
+  async function readRelease(){
+    if(readingRelease)return
+    readingRelease=true
+    try{
+      const previous=release?.progress
+      release=await invoke<Release>("release_status")
+      indicators()
+      if(get("appUpdate")){
+        if(release.progress!=null&&previous!=null)set("releaseInfo",releaseText(release))
+        else if(previous!=null&&release.progress==null&&!busy)void check()
+        else paint()
+      }
+    }catch{}finally{readingRelease=false}
+  }
+  async function releaseAction(enabled?:boolean){
+    if(checkingRelease||busy)return
+    checkingRelease=true;installerError="";paint()
+    try{
+      release=enabled===undefined?await invoke<Release>("check_release"):
+        await invoke<Release>("release_preference",{enabled})
+    }catch(e){installerError=typeof e==="string"?e:"Unable to check GitHub for updates."}
+    finally{checkingRelease=false;paint()}
+  }
+  function releaseText(r:Release){
+    if(r.progress!=null)return r.progress<100?tr("Downloading…")+" "+r.progress+" %":tr("Verifying installer… Confirm in Setup.")
+    if(checkingRelease||r.checking)return tr("Checking…")
+    if(installerError||r.error)return tr(installerError||r.error!)
+    if(r.version)return tr(scan?.game?"Close Star Citizen to install.":"Update available")
+    return r.checked?tr("Up to date"):""
+  }
+  function appUpdate(section:HTMLElement,r:Release,locked:boolean,frozen:boolean){
+    const block=text("div","");block.id="appUpdate"
+    const header=text("div","");header.className="setupBar"
+    const version=text("strong","SC Xeneon Companion "+scan!.version)
+    if(r.version)version.append(text("span"," → "+r.version))
+    const info=text("span",releaseText(r))
+    info.setAttribute("role","status");info.id="releaseInfo"
+    header.append(version,info)
+    const tools=text("div","");tools.className="setupBar"
+    const checking=r.checking||checkingRelease
+    const auto=action("autoRelease",(r.automatic?"✓  ":"○  ")+tr("Auto-check GitHub"),
+      ()=>void releaseAction(!r.automatic),locked||checkingRelease)
+    auto.setAttribute("role","switch");auto.setAttribute("aria-checked",String(r.automatic))
+    tools.append(auto,action("checkRelease",tr("Check now"),()=>void releaseAction(),locked||checking),
+      action("installUpdate",tr("Local file…"),()=>void task("choose_update",{}),frozen||checking))
+    block.append(header,tools)
+    if(r.version){
+      const actions=text("div","");actions.className="setupBar"
+      actions.append(action("installRelease",tr("Download & install"),()=>void task("install_release",{version:r.version}),frozen||checking),
+        action("laterRelease",tr("Later"),()=>{step=0;paint()},locked))
+      block.append(actions)
+    }
+    section.append(block)
   }
   type Scope="game"|"briefs"
   const starStrings="https://raw.githubusercontent.com/MrKraken/StarStrings/master/src/For_Players/Data/Localization/english/global.ini"
@@ -272,7 +331,7 @@ namespace Maintenance {
       }
     }catch(e){
       const error=typeof e==="string"?e:"Catalog operation failed"
-      if(method==="choose_update")installerError=error
+      if(method==="choose_update"||method==="install_release")installerError=error
       else status=error
     }
     finally{operation="";progress=undefined;busy=false;await check()}
@@ -281,7 +340,7 @@ namespace Maintenance {
     const section=get("catalogues")
     if(!section)return
     indicators()
-    if(Shortcuts.showing())return
+    if(Shortcuts.showing()||!get("voicePage").hidden)return
     const current=runningChannel()
     get("language").hidden=!!editor&&!current
     const prefs=!current&&(step===0||step===2)
@@ -298,7 +357,7 @@ namespace Maintenance {
     section.replaceChildren()
     if(current){waiting(section,current);return}
     if(editor){sourcePanel(section,editor);return}
-    const locked=busy||!!scan?.running,frozen=locked||!!scan?.game
+    const locked=busy||!!scan?.running||release?.progress!=null,frozen=locked||!!scan?.game
     if(welcome){
       const steps=document.createElement("div");steps.className="steps"
       for(const [i,t] of ["Game files","Telemetry","Finish"].entries()){
@@ -311,6 +370,7 @@ namespace Maintenance {
         action("finish",tr("Done"),()=>void invoke("close_panel")))
       return
     }
+    if(!welcome&&release)appUpdate(section,release,locked,frozen)
     section.append(text("h3",tr(welcome?"Detected installations":"Local catalogues")))
     const messageForCard=!!status&&!!scan?.rows?.[resultChannel as Channel]?.build
     const hint=(!messageForCard&&status)||scan?.error||(scan?.game?"Close Star Citizen to update game files or rebuild catalogues.":welcome?"Python and the catalogue tools are included.":"")
@@ -370,21 +430,21 @@ namespace Maintenance {
     const lang=action("translations",(use?"✓  ":"○  ")+tr("Use local translations"),()=>option(use?"original":"translations"),frozen)
     lang.setAttribute("role","switch");lang.setAttribute("aria-checked",String(use))
     section.append(lang,text("p",tr("Read custom global.ini files when building catalogues.")))
-    if(!welcome){
-      const line=document.createElement("div");line.className="appUpdate"
-      line.append(text("strong","SC Xeneon Companion   "+(scan?.version??"")),action("installUpdate",tr("Install app update…"),()=>void task("choose_update",{}),frozen))
-      section.append(text("h3",tr("Application")),line)
-      if(installerError)section.append(text("p",tr(installerError)))
-    }
     const buttons=document.createElement("div");buttons.className="setupBar"
     if(welcome)buttons.append(action("createAll",tr("Build selected catalogues"),()=>void task("rebuild",{},Array.from(chosen)),frozen||!chosen.size||[...chosen].some(c=>!scan?.rows?.[c].build)))
     buttons.append(action("backSettings",tr(welcome?"Skip":"Back"),()=>{step=welcome?2:0;paint()},locked))
     section.append(buttons)
   }
   export function mount(){
+    if(location.hash.endsWith("-updates"))step=1
+    window.addEventListener("companion-release",()=>void readRelease())
+    window.addEventListener("open-updates",()=>{
+      if(!welcome&&!editor&&!busy&&get("voicePage").hidden&&get("shortcutPage").hidden)get("openUpdates").click()
+    })
     get("openUpdates").onclick=()=>{step=1;welcome=false;paint();void check()}
     get("done").onclick=()=>{if(step===2){step=3;paint()}else void invoke("close_panel")}
     void check(true)
+    setInterval(()=>{if(release?.progress!=null||busy&&get("installRelease"))void readRelease()},500)
     setInterval(()=>{if(runningChannel()){showTime();void readProgress()}},1000)
     setInterval(()=>{if((step===0||step===1)&&!busy&&!editor)void check()},15000)
   }

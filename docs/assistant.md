@@ -28,14 +28,18 @@ The button previews above use simulated audio. The waveform follows the voice le
 | Request | Expected result |
 | --- | --- |
 | “Show my blueprints.” | Opens Blueprints with **Owned** selected. |
+| “Show the blueprints added in the last game update.” | Opens **New** in Blueprints. Comparison requires two distinct game builds catalogued on the same channel. |
 | “Show completed contracts.” | Opens successful contracts in the Journal. |
 | “Show the last successful contract.” | Opens the most recent matching detail view. |
 | “Show routes from here.” | Uses the available departure and cargo information. Specify a departure terminal and ship or free capacity if needed. Destination and budget are optional. |
+| “Show me the stats for this ship model.” | Give a model name to open its stock data in Ships. If the current seat reports weapons, the panel compares each projectile against intact armor. Shields are excluded. The game does not report the targeted ship. |
 | “All systems.” | Removes the system filter in the current supported view. |
 
 Display requests, searches, filters and game commands are silent. The panel reports refusals. Ask a direct question or request a spoken answer to hear a concise response. Follow-up requests can use the current view and recent session context. The Realtime connection closes after 45 seconds of inactivity.
 
 The companion checks spoken search terms against its local catalogues and the UEX data used by the current view. It preserves model numbers and RS values and asks for clarification when candidates are tied. This correction applies only to searches. A system filter can refine Mining, Prices or Equipment while keeping the selected item. Mining recalculates the site count and signatures.
+
+In **Ships**, you can say the model number before or after the name. The companion checks the words against the local catalogue and can match similar pronunciations. It keeps model numbers and generation markers distinct. If several variants match, tap one of the suggested ships or repeat the request with its full designation.
 
 ## Privacy and game commands
 

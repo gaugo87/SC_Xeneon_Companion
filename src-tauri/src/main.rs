@@ -9,6 +9,7 @@ mod journal;
 mod live;
 mod location;
 mod maintenance;
+mod updates;
 mod mining;
 mod mission;
 mod outfit;
@@ -81,6 +82,7 @@ fn main() {
             local_api::navigation_request,
             local_api::navigation_result,
             catalog::model,
+            catalog::ship_stats,
             uex::uex,
             uex::uex_browser,
             uex::uex_catalog,
@@ -105,6 +107,10 @@ fn main() {
             maintenance::translation,
             maintenance::catalog_option,
             maintenance::choose_update,
+            updates::check_release,
+            updates::release_status,
+            updates::release_preference,
+            updates::install_release,
             startup::startup,
             startup::rendering,
             startup::follow_game,
@@ -125,6 +131,7 @@ fn main() {
             tauri::async_runtime::spawn(voice::hotkey(app.handle().clone()));
             tauri::async_runtime::spawn(local_api::serve(app.handle().clone()));
             tauri::async_runtime::spawn(maintenance::watch_updates());
+            tauri::async_runtime::spawn(updates::watch());
             tauri::async_runtime::spawn(maintenance::first_run(app.handle().clone()));
             tauri::async_runtime::spawn(live::monitor());
             Ok(())

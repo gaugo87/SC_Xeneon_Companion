@@ -12,7 +12,7 @@ namespace GameText {
 
 // All left-panel actions go through the no-activate button surface.
 namespace LeftPanel {
-  const tabs={mine:"tabMine",plans:"tabPlans",missions:"tabMissions",journal:"tabJournal",market:"tabUEX",connectionPanel:"settings"}
+  const tabs={mine:"tabMine",plans:"tabPlans",missions:"tabMissions",journal:"tabJournal",market:"tabUEX",ships:"tabShips",connectionPanel:"settings"}
   type Section=keyof typeof tabs
   let lastTab:Exclude<Section,"connectionPanel">="journal"
   export function expand(on:boolean){
@@ -52,6 +52,7 @@ namespace LeftPanel {
       strip.scrollLeft+=Math.min(0,b.left-a.left)+Math.max(0,b.right-a.right)
     }
     if(current==="market")Market.draw()
+    if(current==="ships")ShipGuide.draw()
     if(current==="mine")Mining.draw()
     if(current==="plans")Blueprints.draw()
     if(current==="missions")Missions.draw()
@@ -63,6 +64,7 @@ namespace LeftPanel {
   }
   export function mount(){
     get(tabs.market).onclick=()=>show("market")
+    get(tabs.ships).onclick=()=>show("ships")
     get("growPanel").onclick=()=>resize(!expanded())
     get(tabs.mine).onclick=()=>show("mine")
     get(tabs.plans).onclick=()=>show("plans")

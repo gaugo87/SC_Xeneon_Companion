@@ -88,13 +88,11 @@ namespace ObjectiveText {
 
   // Some HUD counters arrive as literal format strings even in the game log.
   // Never substitute the count of completed contract steps for a wave counter.
-  const unfilled=/%(?:ls|[sdiu])\b/gi
   function readable(text:string){
     const label=plain(text)
-    if(!label.includes("%"))return label
     if(/^Vagues (?:vaincues|détruites)\s*:\s*%ls$/i.test(label))return "Repousser les vagues ennemies"
     if(/^Waves (?:Defeated|Destroyed)\s*:\s*%ls$/i.test(label))return "Repel enemy waves"
-    return label.replace(unfilled,"—")
+    return Missions.readableSlots(label)
   }
 
   export function display(text:string,id:string,version:string){

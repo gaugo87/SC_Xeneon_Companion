@@ -46,17 +46,37 @@ unsafe fn tray(h: HWND, action: u32, channel: usize) -> bool {
         d.uFlags = NIF_INFO;
         d.dwInfoFlags = NIIF_INFO;
         wide(&mut d.szInfoTitle, "SC Xeneon Companion");
-        let name = if channel == 1 { "LIVE" } else { "PTU" };
-        let msg = match crate::startup::locale() {
+        let msg = if channel == 3 {
+            let Some(v) = crate::updates::available_version() else { return false };
+            match crate::startup::locale() {
+                "fr" => format!("Version {v} disponible. Clique pour ouvrir les mises à jour."),
+                "de" => format!("Version {v} verfügbar. Klicken, um Updates zu öffnen."),
+                "es" => format!("Versión {v} disponible. Haz clic para ver las actualizaciones."),
+                "zh-CN" => format!("发现新版本 {v}。点击查看更新。"),
+                _ => format!("Version {v} is available. Click to open Updates."),
+            }
+        } else {
+            let name = if channel == 1 { "LIVE" } else { "PTU" };
+            match crate::startup::locale() {
             "fr" => format!("Mise à jour du jeu détectée. Actualise le catalogue {name}."),
             "de" => format!("Spielupdate erkannt. Katalog {name} aktualisieren."),
             "es" => format!("Nueva versión del juego. Actualiza el catálogo {name}."),
             "zh-CN" => format!("检测到游戏更新，请更新 {name} 目录。"),
             _ => format!("Game update detected. Update the {name} catalogue."),
+            }
         };
         wide(&mut d.szInfo, &msg);
     }
     Shell_NotifyIconW(action, &d) != 0
+}
+pub fn release_changed() {
+    if let Some(window) = PANEL.get() {
+        let event = "window.dispatchEvent(new Event('companion-release'))";
+        let _ = window.eval(event);
+        if let Some(settings) = window.app_handle().get_webview_window("settings") {
+            let _ = settings.eval(event);
+        }
+    }
 }
 pub fn notify_update(id: usize) {
     if let Some(&h) = SURFACE.get() {
@@ -382,7 +402,7 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                     if let Some(w) = PANEL.get() {
                         let app = w.app_handle().clone();
                         tauri::async_runtime::spawn(async move {
-                            let _ = settings(app, crate::Channel::Live).await;
+                            let _ = open_settings(app, crate::Channel::Live, true).await;
                         });
                     }
                 }
@@ -496,14 +516,25 @@ pub async fn settings(
     app: tauri::AppHandle,
     channel: crate::catalog::Channel,
 ) -> Result<(), &'static str> {
+    open_settings(app, channel, false).await
+}
+async fn open_settings(
+    app: tauri::AppHandle,
+    channel: crate::catalog::Channel,
+    updates: bool,
+) -> Result<(), &'static str> {
     if let Some(w) = app.get_webview_window("settings") {
+        if updates {
+            let _ = w.eval("window.dispatchEvent(new Event('open-updates'))");
+        }
         let _ = w.set_focus();
         return Ok(());
     }
+    let page = if updates { "-updates" } else { "" };
     let w = WebviewWindowBuilder::new(
         &app,
         "settings",
-        WebviewUrl::App(format!("index.html#{}", channel.name()).into()),
+        WebviewUrl::App(format!("index.html#{}{page}", channel.name()).into()),
     )
     .title(crate::startup::settings_title())
     .inner_size(570., 646.)

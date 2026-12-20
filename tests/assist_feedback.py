@@ -119,6 +119,24 @@ def main():
         expect(page.locator("#ctl-atc")).to_be_visible()
         expect(page.locator("#ctl-light-amp")).to_have_count(0)
         assert page.evaluate("commands")==["action-Left"]
+        page.evaluate("""() => {
+          sample.role="Crew"
+          setWorkRow(3,["Gimbal lock","Stagger","Single PIP","Lag PIP","PIP fade","PIP lines","UI scale"])
+          sample.controls[5].state="ON";sample.controls[5].lit=true
+          sample.controls.push({label:"Light amp",action:"v_light_amplification_on",group:"Seat controls",state:"OFF",lit:false,confirm_ms:0})
+        }""")
+        expect(page.locator("#controlsTitle")).to_have_text("Turret mode")
+        expect(page.locator("#context")).to_have_text("Gunner")
+        expect(page.locator("#quick button")).to_have_count(7)
+        expect(page.locator("#quick #ctl-pip-lines small")).to_have_text("ON")
+        expect(page.locator("#command #ctl-light-amp")).to_be_visible()
+        page.evaluate("sample.language='fr'")
+        expect(page.locator("#controlsTitle")).to_have_text("Mode tourelle")
+        page.evaluate("tap('stagger')")
+        expect(feedback).to_be_visible()
+        assert page.evaluate("commands")==["action-Left","action-Stagger"]
+        page.evaluate("sample.controls=[];sample.session++")
+        expect(page.locator("#quick")).to_be_hidden()
         assert not errors, errors
         browser.close()
     print("Assists, contextual shortcuts, mode changes during touch and single dispatch passed.")

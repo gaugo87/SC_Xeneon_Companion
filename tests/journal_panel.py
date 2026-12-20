@@ -81,7 +81,7 @@ def main():
         expect(page.locator("#journal")).to_contain_text("Embuscade Demo ship")
         assert page.locator(".jrFilters button").evaluate_all("""buttons=>buttons.length===3 &&
             buttons.every(b=>!b.classList.contains('navLink') && getComputedStyle(b).clipPath!=='none')""")
-        expect(page.locator("#tabStrip button")).to_have_text(["Journal","Contracts","Blueprints","Mining","UEX"])
+        expect(page.locator("#tabStrip button")).to_have_text(["Journal","Contracts","Blueprints","Mining","UEX","Ships"])
         tap("Toggle connection panel")
         expect(page.locator("#startup")).to_have_count(0)
         expect(page.locator("#configure")).to_contain_text("Advanced settings")

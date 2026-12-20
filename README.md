@@ -47,7 +47,7 @@ The [right-hand panel](docs/dashboard.md#right-hand-controls) changes with your 
 
 ### Approaching a station
 
-When the game reports a station or armistice zone, **ATC**, **Cargo ATC** and **Docking** move into the centre row. You can request hangar access without searching the controls panel. Active mining and salvage modes take priority over the station layout.
+When the game reports a station or armistice zone, **ATC**, **Cargo ATC** and **Docking** move into the centre row. You can request hangar access without searching the controls panel. Active mining, salvage and refueling modes take priority over the station layout.
 
 ![Station layout with air traffic, cargo and docking requests](docs/images/station-controls.png)
 
@@ -69,9 +69,17 @@ Away from stations and armistice zones, the standard flight layout puts power, e
 
 ![Normal flight layout away from a station](docs/images/flight-controls.png)
 
+### Ships and armor deflection
+
+Select a model in [Ships](docs/dashboard.md#ships) to see its stock hull, shields, cargo capacity, handling and weapons. The centre panel still shows the vehicle you are flying.
+
+**Deflection check** compares each projectile from your current seat’s guns with the selected model’s intact armor. Here, physical damage per shot falls below the gold threshold marker. The comparison excludes shields, range and weak points.
+
+![Ships tab with stock specifications and a projectile below the physical deflection threshold](docs/images/ships-deflection.png)
+
 ### Seven shortcuts per mode
 
-Open **Advanced settings → Shortcuts**. Choose Normal, Station, Mining or Salvage. Drag an action onto a slot, or tap the action and then the slot. Each mode keeps its own layout.
+Open **Advanced settings → Shortcuts**. Choose Normal, Station, Mining, Salvage or Refueling. Drag an action onto a slot, or tap the action and then the slot. Each mode keeps its own layout.
 
 ![Pilot shortcut editor with a separate seven-slot row for each mode](docs/images/shortcuts.png)
 
@@ -104,6 +112,8 @@ Expand the left panel to read a full briefing and its objectives. The wider view
 ![Expanded contract view with the right controls still accessible](docs/images/expanded-contract.png)
 
 In **Blueprints**, check a recipe, its materials and the missions that can reward it. **Owned** combines default blueprints with rewards matched to receipt notifications in your local Journal. **Mission rewards** shows possible rewards, including plans you may still need.
+
+**New** compares the current game build with the previous catalogue you built on the same channel. The first catalogue sets the baseline. You can also ask the optional voice assistant to show new blueprints.
 
 ![Mission rewards for a selected blueprint](docs/images/blueprint-rewards.png)
 
@@ -189,6 +199,8 @@ Under **Game translation**, select **Use MrKraken link** to fill in the direct U
 ![Game translation settings with hourly updates and a separate Briefs and objectives tab](docs/images/game-translation.png)
 
 ### When the companion goes online
+
+The companion checks GitHub for [stable releases](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) at startup and every six hours by default. Choose **Advanced settings → Updates** to turn off automatic checks, check manually or [install an update](docs/installation.md#update-the-companion). Downloads require your approval.
 
 The installer includes the tools for local catalogue builds. UEX requests market data, URL-based translations download the files you select, and the optional voice assistant sends audio and relevant context to OpenAI. Local catalogues, preferences and Journal databases stay in your Windows profile.
 

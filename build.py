@@ -362,6 +362,7 @@ def build_one(root, channel, options):
                 "shops",
                 "mesh",
                 "catalog",
+                "combat",
             ):
                 print(label, module, flush=True)
                 subprocess.run(

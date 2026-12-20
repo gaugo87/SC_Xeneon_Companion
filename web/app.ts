@@ -15,6 +15,7 @@
 /// <reference path="shortcuts.ts" />
 /// <reference path="mining.ts" />
 /// <reference path="blueprints.ts" />
+/// <reference path="ships.ts" />
 type Channel = "LIVE" | "PTU"
 type Gauge = {current:number, max:number}
 type Ship = {
@@ -24,11 +25,11 @@ type Ship = {
     radar_altitude:number, vertical_speed_indicator:number, g_meter?:Gauge, heading:number}}
 }
 type Frame = {
-  vehicle?:{state?:Ship}, weapons?:{countermeasures:{kind:number,amount:number}[]},
+  vehicle?:{state?:Ship}, weapons?:{countermeasures:{kind:number,amount:number}[],guns?:ShipGuide.Mount[]},
   actor?:{
     vitals?:{health:Gauge,oxygen:Gauge,thirst:Gauge,hunger:Gauge,body_temperature:Gauge,heart_rate:number,gravity:number,pressure:number},
     state?:{locomotion:number,seat_class?:string,crew_role:number,operator_mode?:number,uec_balance:number,crime?:number,location?:{jurisdiction?:string,hierarchy:{id?:string,display_name:string}[],armistice_zone:boolean}},
-    environment?:{external_temperature:number,breathable_atmosphere:boolean}
+    environment?:{external_temperature:number,breathable_atmosphere:boolean,ambient_radiation_rate?:number}
   },
   game?:{state:number,menu_open:boolean}
 }
@@ -66,7 +67,6 @@ const valid=(value:unknown):value is number=>typeof value==="number"&&Number.isF
 const num=(n?:number,digits=0)=>valid(n)?n.toFixed(digits):"—"
 const amount=(n?:number)=>valid(n)?n.toLocaleString(Locale.tag()):"—"
 const pct=(g?:Gauge)=>g&&g.max>0?g.current/g.max:undefined
-const state=(v?:boolean)=>v==null?"—":v?"ON":"OFF"
 const svg=(d:string,v=24)=>'<svg viewBox="0 0 '+v+' '+v+'" aria-hidden="true"><path d="'+d+'"/></svg>'
 const logo='<svg class="logo" viewBox="0 0 110 30"><path d="M0 0 34 6 53 20 53 29 44 20 24 15 42 17 33 11 19 10ZM110 0 76 6 57 20 57 29 66 20 86 15 68 17 77 11 91 10Z"/></svg>'
 const gear=svg("M9 2h6l1 3 2 1 3-.5 2 5-2 2v1l2 2-3 5-3-1-2 1-1 2H9l-1-3-2-1-3 1-2-5 2-2v-2l-2-2 3-5 3 1 1-1Z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0")
@@ -97,7 +97,7 @@ function demo():Frame{
       crime:walking?2:0,location:{jurisdiction:"UEE",hierarchy:[{display_name:"Stanton"}],armistice_zone:walking}},
       vitals:{health:gauge(98),oxygen:gauge(100),hunger:gauge(74),thirst:gauge(82),heart_rate:76,
         body_temperature:gauge(36.5),gravity:1,pressure:1},
-      environment:{external_temperature:21,breathable_atmosphere:true}},
+      environment:{external_temperature:21,breathable_atmosphere:true,ambient_radiation_rate:0}},
     vehicle:walking?undefined:{state:{class_name:classes[shipIndex],manufacturer:["Crusader","MISC","Drake","RSI"][shipIndex],
       signals:shipIndex===2?{radar:3,cooling:4,missile:5}:undefined,
       quantum:shipIndex===1?{state:4,target:"Hurston",eta:102-Math.floor(performance.now()/1000)%103}:undefined,
@@ -217,7 +217,11 @@ function buildControls(items:Control[]){
     grid.style.setProperty("--key-height",Math.min(49,Math.floor((562-18*groups.length)/Math.max(1,rows))-4)+"rem")
   }else grid.classList.remove("compact")
 }
+function turretBar(v:Snapshot){
+  return (v.role==="Crew"||v.role==="Gunner")&&v.controls?.some(c=>c.group==="Quick"&&c.label==="Gimbal lock")
+}
 function displayRole(v:Snapshot){
+  if(turretBar(v))return tr("Gunner")
   // The ATLS reports the same driver seat with either no role or Crew.
   // This is a display label only, never a reason to grant pilot controls.
   const a=v.frame?.actor?.state
@@ -229,10 +233,10 @@ function renderControls(v:Snapshot,off:boolean){
   const items=off?previews[Number(walking)]:v.frame?(v.controls??[]):[]
   buildControls(items)
   const op=!off&&items.some(c=>c.group==="Quick")?v.frame?.actor?.state?.operator_mode:undefined
-  const industry=op===7?"mining":op===11?"salvage":""
+  const industry=op===7?"mining":op===11?"salvage":op===9&&v.role==="Pilot"?"refueling":!off&&turretBar(v)?"turret":""
   if(!industry)delete root.dataset.industry
   else if(root.dataset.industry!==industry)root.dataset.industry=industry
-  set("controlsTitle",tr(industry==="mining"?"Mining mode":industry==="salvage"?"Salvage mode":"Controls"))
+  set("controlsTitle",tr(industry==="mining"?"Mining mode":industry==="salvage"?"Salvage mode":industry==="refueling"?"Refueling mode":industry==="turret"?"Turret mode":"Controls"))
   if(pending){
     const c=items.find(c=>c.label===pending?.label)
     if(off||v.session!==pending.session||!v.frame){
@@ -363,7 +367,7 @@ function setupTouch(){
 
 function panel(){
   root.innerHTML='<header>'+logo+'SC XENEON COMPANION<div id="location"></div><div id="status"></div><button id="settings" aria-label="Toggle connection panel" aria-controls="connectionPanel">'+gear+'</button><button id="exit" aria-label="Hide to tray">'+svg("M5 5l14 14M5 19 19 5")+'</button></header>'+
-  '<div class="layout"><aside class="left"><nav class="title mineTabs"><div id="tabStrip"><button id="tabJournal">Journal</button><button id="tabMissions">Contracts</button><button id="tabPlans">Blueprints</button><button id="tabMine">Mining</button><button id="tabUEX">UEX</button></div><button id="growPanel" aria-label="Expand panel"></button></nav><div id="market" hidden></div>'+
+  '<div class="layout"><aside class="left"><nav class="title mineTabs"><div id="tabStrip"><button id="tabJournal">Journal</button><button id="tabMissions">Contracts</button><button id="tabPlans">Blueprints</button><button id="tabMine">Mining</button><button id="tabUEX">UEX</button><button id="tabShips">Ships</button></div><button id="growPanel" aria-label="Expand panel"></button></nav><div id="market" hidden></div><div id="ships" hidden></div>'+
     '<div id="mine"></div><div id="plans" hidden></div><div id="missions" hidden></div><div id="journal" hidden></div><div id="connectionPanel" hidden>'+head("Game telemetry")+
     row("Star Citizen","detected")+row("Passphrase","saved")+row("Telemetry stream","stream")+
     '<button id="configure">Advanced settings'+arrow+'</button>'+
@@ -434,6 +438,8 @@ function panel(){
           Missions.navigate(name,query);break
         case "mining":info=await Mining.navigate(query,opt.system);break
         case "blueprints":Blueprints.navigate(query);break
+        case "ships":info=await ShipGuide.navigate(query);break
+        case "new_blueprints":Blueprints.filtered("New",query);info=await Blueprints.displayed();break
         case "uex":case "routes":case "prices":case "equipment":Market.navigate(name,opt);break
         default:return
       }
@@ -456,18 +462,38 @@ function reloadPreviews(){
   }
 }
 function metric(prefix:string,i:number,label:string,v:string,u=""){
-  if(prefix==="i")get("iv"+i).parentElement!.classList.toggle("tight",v.length>6&&i!==3)
+  if(prefix==="i")get("iv"+i).parentElement!.classList.toggle("tight",v.length>(label==="Wallet"?11:6))
   set(prefix+"l"+i,tr(label));set(prefix+"v"+i,v);set(prefix+"u"+i,v==="—"?"":u)
 }
 function gauge(i:number,label:string,value?:number,max?:number,flag?:string){
   const count=max!==undefined
   const fraction=count?(valid(max)&&max>0&&valid(value)?value/max:undefined):value
   set("l"+i,tr(label))
-  const reading=!valid(value)?"—":label==="Boost"?Dials.boostPercent(value):
-    label==="Hydration"?Dials.hydrationPercent(value):num(count?value:value*100)
+  const reading=!valid(value)?"—":label==="Boost"?Dials.boostPercent(value):num(count?value:value*100)
   set("n"+i,flag??reading)
-  set("u"+i,flag||!valid(value)?"":count?(valid(max)?" / "+max:""):"%")
+  set("u"+i,!valid(value)?"":count?(valid(max)?" / "+max:""):"%")
   Dials.level(i,fraction,max,value)
+}
+function statusGauge(i:3|6|7,label:string,active:boolean|undefined,yes:string,no:string){
+  gauge(i,label,undefined,undefined,typeof active==="boolean"?tr(active?yes:no):"—")
+  get("g"+i).classList.toggle("negative",active===false)
+}
+// A class prefix alone cannot distinguish Mirai from MISC, or a replica
+// from its original manufacturer. Prefer the brand in the matched catalogue.
+const shipBrands:Record<string,string>={
+  AEGS:"Aegis",ANVL:"Anvil",ARGO:"Argo",BANU:"Banu",CNOU:"C.O.",CRUS:"Crusader",
+  DRAK:"Drake",ESPR:"Esperia",GAMA:"Gatac",GLSN:"Grey's",GRIN:"Greycat",KRIG:"Kruger",
+  MISC:"MISC",MRAI:"Mirai",ORIG:"Origin",RSI:"RSI",TMBL:"Tumbril",VNCL:"Vanduul",XIAN:"Aopoa",XNAA:"Aopoa"
+}
+const catalogueBrands=new Map(Object.values(shipBrands).map(brand=>[brand.toLowerCase(),brand]))
+function shipIdentity(className:string,manufacturer:string,title:string){
+  const first=title.split(/\s+/,1)[0].toLowerCase()
+  const brand=catalogueBrands.get(first)
+  const code=className.split("_",1)[0].toUpperCase()
+  const short=brand||shipBrands[code]||(/^Musashi\b/i.test(manufacturer)?"MISC":
+    /^Roberts Space Industries\b/i.test(manufacturer)?"RSI":catalogueBrands.get(manufacturer.split(/\s+/,1)[0].toLowerCase())||manufacturer)
+  const name=brand?title.slice(first.length).trim():title
+  return {maker:short,name:name.replace(/^Ares Star Fighter (Inferno|Ion)\b/i,"Ares $1")||title}
 }
 let shownImage:string|undefined
 let seatVisualIndex=0
@@ -524,6 +550,7 @@ function render(){
   Mining.update(v,c,build)
   Market.track(!off&&!!v.frame&&v.channel==="LIVE"&&v.role==="Pilot"?current:"",v.builds[0])
   Blueprints.update(v,c,build)
+  ShipGuide.update(v,c,build,matched&&!off&&!onFoot)
   ObjectiveText.update(v,c,build)
   Journal.update(v,c,build)
   Missions.update(v,c,build,off)
@@ -543,9 +570,12 @@ function render(){
     v.channel&&v.game_build&&v.game_build!==build||modelError==="Build mismatch"?Maintenance.catalogueMessage(c,false):""
   set("source",problem|| (modelError?tr(modelError):model?c+"  /  "+amount(model.ships)+tr(" vehicle records"):tr("Reading catalogue…")))
   get("source").classList.toggle("alert",!!problem||!!modelError)
-  set("maker",ship?.manufacturer||(onFoot?tr("Pilot"):""))
-  const title=seatVisual?.name||(ship?(model?.name||current).replace(/^Crusader Ares Star Fighter Inferno$/i,"Ares Inferno").replace(/^(Drake|MISC|RSI)\s+/i,""):onFoot?tr("Vitals"):v.role==="Crew"||v.role==="Gunner"?tr("Seat controls"):tr("Awaiting telemetry"))
+  const identity=ship?shipIdentity(current,ship.manufacturer||"",model?.name||current):undefined
+  set("maker",identity?.maker||(onFoot?tr("Pilot"):""))
+  const title=seatVisual?.name||identity?.name||(onFoot?tr("Vitals"):v.role==="Crew"||v.role==="Gunner"?tr("Seat controls"):tr("Awaiting telemetry"))
   set("name",title)
+  get("name").classList.toggle("vehicleTitle",!!identity)
+  get("name").classList.toggle("longModel",!!identity&&title.length>28)
   const cycleVisual=!!choices&&choices.length>1
   const selector=button("seatVisual")
   selector.hidden=!cycleVisual
@@ -553,7 +583,7 @@ function render(){
     set("seatVisual",tr("Model")+" "+(seatVisualIndex+1)+"/"+choices.length+" ›")
     selector.title=tr("Shared seat · Change displayed model")
   }
-  set("mode",seatVisual?tr("From seat"):ship?["","NAV","SCM","STL"][ship.master_mode?.mode??0]||"":onFoot?(a?.location?.armistice_zone?"Armistice":""):"")
+  set("mode",seatVisual?tr("From seat"):ship?["","NAV","SCM","STL"][ship.master_mode?.mode??0]||"":onFoot&&a?.location?.armistice_zone?tr("Armistice"):"")
   set("context",off?(walking?tr("On foot"):tr("Pilot")):displayRole(v))
   const outfit=OutfitPanel.update(onFoot,c,matched&&(off||v.channel)?build:null,v.outfit_epoch??0,off,!!ship||!!seatClass)
   const visual=outfit||seatVisual?.image||(!seatClass?model?.image:undefined)
@@ -572,22 +602,28 @@ function render(){
   Dials.boost(shipKey,inst?.boost?.reserves)
   Dials.configure(personalDials)
   const pulse=Dials.pulseReading(t?.heart_rate)
+  const oxygen=Dials.reserveReading(1,pct(t?.oxygen))
+  const water=Dials.reserveReading(2,pct(t?.thirst))
+  const food=Dials.reserveReading(3,pct(t?.hunger))
+  const body=Dials.bodyReading(t?.body_temperature?.current)
   if(personalDials){
-    gauge(0,"Health",pct(t?.health));gauge(1,"Oxygen",pct(t?.oxygen))
-    gauge(2,"Hydration",pct(t?.thirst));gauge(3,"Nutrition",pct(t?.hunger))
+    gauge(0,"Health",pct(t?.health));gauge(1,"Oxygen",pct(t?.oxygen),undefined,oxygen)
+    gauge(2,"Hydration",pct(t?.thirst),undefined,water);gauge(3,"Nutrition",pct(t?.hunger),undefined,food)
     gauge(4,"Heart rate",undefined,undefined,pulse==="—"?pulse:pulse+" bpm")
-    gauge(5,"Body temp",undefined,undefined,valid(t?.body_temperature?.current)?num(t.body_temperature.current,1)+" °C":"—")
-    gauge(6,"Breathable",undefined,undefined,typeof e?.breathable_atmosphere==="boolean"?(e.breathable_atmosphere?tr("YES"):tr("NO")):"—")
-    gauge(7,"Armistice",undefined,undefined,state(a?.location?.armistice_zone))
+    gauge(5,"Body temp",undefined,undefined,body==="—"?body:body+" °C")
+    statusGauge(6,"Atmosphere",e?.breathable_atmosphere,"Breathable","Unbreathable")
+    statusGauge(7,"Location",a?.location?.armistice_zone,"Armistice zone","Outside armistice zone")
     Dials.vitals(t?.heart_rate,t?.body_temperature?.current)
-    metric("i",0,"Ambient",num(e?.external_temperature,1),"°C")
+    Dials.conditions(t?.gravity,t?.pressure)
+    metric("i",0,"Ambient",Dials.ambient(e?.external_temperature),"°C")
     metric("i",1,"Gravity",num(t?.gravity,2),"G")
     metric("i",2,"Pressure",num(t?.pressure,2),"atm")
-    metric("i",3,"Wallet",amount(a?.uec_balance),"aUEC")
-    metric("i",4,"","");metric("i",5,"","")
+    metric("i",3,"Radiation",Dials.radiation(e?.ambient_radiation_rate))
+    metric("i",4,"Wallet",amount(a?.uec_balance),"aUEC")
+    metric("i",5,"","")
   }else{
     gauge(0,"Hull",ship?.health);gauge(1,"Shields",ship?.shields?.level);gauge(2,"Boost",inst?.boost?.reserves)
-    gauge(3,"Life support",undefined,undefined,state(ship?.power?.life_support))
+    statusGauge(3,"Life support",ship?.power?.life_support,"ON","OFF")
     gauge(4,"Hydrogen",inst?.hydrogen_fuel);gauge(5,"Quantum",inst?.quantum_fuel)
     gauge(6,"Decoys",stock(1),off?(model?.flares??NaN):NaN)
     gauge(7,"Noise",stock(2),off?(model?.noise??NaN):NaN)
@@ -603,13 +639,13 @@ function render(){
     metric("i",3,"Heading",valid(heading)?String(Math.round(heading)%360).padStart(3,"0"):"—","°")
     metric("i",4,"G-force",num(inst?.g_meter?.current,1),"G");metric("i",5,"Peak G",num(inst?.g_meter?.max,1),"G")
   }
-  ;[t?.health,t?.oxygen,t?.thirst,t?.hunger].forEach((g,i)=>{
-    const fraction=pct(g)
-    metric("p",i,["Health","O₂","Water","Food"][i],i===2?Dials.hydrationPercent(fraction):num((fraction??NaN)*100),"%")
-  })
+  metric("p",0,"Health",num((pct(t?.health)??NaN)*100),"%")
+  metric("p",1,"O₂",oxygen,"%")
+  metric("p",2,"Water",water,"%")
+  metric("p",3,"Food",food,"%")
   Dials.pilotHealth(pct(t?.health))
   metric("p",4,"Pulse",pulse,"bpm")
-  metric("p",5,"Temp",num(t?.body_temperature?.current,1),"°C")
+  metric("p",5,"Temp",body,"°C")
   metric("p",6,"Wallet",amount(a?.uec_balance),"aUEC")
   renderControls(v,off)
   set("focus",v.channel?(v.focus?tr("Active"):tr("Background")):"—")
@@ -784,7 +820,7 @@ async function settings(){
   const s=await invoke<Snapshot>("snapshot")
   showLayout(!!s.qwerty)
   displayLanguage(s.language??"en")
-  selected=s.channel??(location.hash==="#LIVE"?"LIVE":s.builds[1]?"PTU":"LIVE")
+  selected=s.channel??(location.hash.startsWith("#LIVE")?"LIVE":s.builds[1]?"PTU":"LIVE")
   await update()
   setInterval(update,1000)
 }

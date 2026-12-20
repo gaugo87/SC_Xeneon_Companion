@@ -96,7 +96,7 @@ def main():
         expect(page.locator(".mineOre")).to_have_count(1)
         expect(page.locator(".mineOre")).to_contain_text("11700")
         expect(page.locator(".mineOre")).not_to_contain_text("7800")
-        expect(page.locator("#tabStrip button")).to_have_count(5)
+        expect(page.locator("#tabStrip button")).to_have_count(6)
         expect(page.locator("#connectionPanel")).to_be_hidden()
         tap("Toggle connection panel")
         expect(page.locator("#connectionPanel")).to_be_visible()

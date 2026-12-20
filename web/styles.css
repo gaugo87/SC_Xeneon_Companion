@@ -20,7 +20,7 @@ header button{width:74rem;height:55rem;background:none;clip-path:none;border-lef
 header button:before{display:none}
 #settings.current{color:var(--aqua);background:linear-gradient(0deg,#40c6fb30,transparent);border-bottom:3rem solid currentColor}
 button svg{width:31rem;height:31rem;stroke:currentColor;fill:none;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
-.layout{display:grid;grid-template-columns:24% 52% 24%;height:654rem}
+.layout{display:grid;grid-template-columns:28.5% 45% 26.5%;height:654rem}
 aside,article{overflow:hidden;min-width:0}
 aside{padding:0 28rem;background:linear-gradient(155deg,#143f6128,#0000)}
 .title,.identity{height:75rem;border-bottom:1rem solid #2e5674;font-size:31rem;letter-spacing:1rem}
@@ -68,6 +68,15 @@ article:before{left:0}article:after{right:0}
 #maker:not(:empty):after{content:" /";padding-left:17rem;color:#5090b6}
 h1,#maker{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 h1{font-size:34rem;letter-spacing:3rem;font-weight:460;margin:0}
+.identity:has(.vehicleTitle){gap:16rem;padding-left:16rem}
+.identity:has(.vehicleTitle) :is(#law,#mode){margin-left:0}
+.identity:has(.vehicleTitle) #maker,#maker:empty+.vehicleTitle{margin-left:auto}
+.identity:has(.vehicleTitle) #maker{flex:none;font-size:18rem;letter-spacing:1.75rem}
+.identity:has(.vehicleTitle) #maker:after{padding-left:12rem}
+.identity .vehicleTitle{margin-right:auto;text-align:center;font-size:30rem;line-height:32rem;letter-spacing:1.7rem;white-space:normal;text-wrap:balance;overflow-wrap:anywhere;max-height:64rem}
+.identity .vehicleTitle.longModel,.identity:has(#threat:not([hidden])) .vehicleTitle{font-size:24rem;line-height:27rem;letter-spacing:1rem}
+.identity:has(#threat:not([hidden])) #jurisdiction{max-width:118rem}
+.identity:has(#threat:not([hidden])) .vehicleTitle.longModel{font-size:20rem;line-height:22rem;max-height:66rem}
 #mode{margin-left:auto;font-weight:450;color:#e6f4ff;flex-shrink:0}
 #context{margin-left:0;white-space:nowrap;border-left:1rem solid var(--line);padding-left:25rem}
 .stage{display:grid;height:390rem;align-items:center}
@@ -93,9 +102,9 @@ h1{font-size:34rem;letter-spacing:3rem;font-weight:460;margin:0}
 .pilot>div:last-child{flex:1.6}
 .pilot small{font-size:17rem;color:#bad7e9;padding-left:4rem}
 .pilot strong{font-size:23rem}
-.pilot>div:last-child strong,.personalDials .instruments>div:nth-child(4) strong{color:var(--gold)}
-.personalDials .instruments>div:nth-child(n+5),.personalDials .pilot{display:none}
-.personalDials .instruments>div:nth-child(4){flex:1.5}
+.pilot>div:last-child strong,.personalDials #iv4{color:var(--gold)}
+.personalDials .instruments>div:nth-child(n+6),.personalDials .pilot{display:none}
+.personalDials .instruments>div:nth-child(5){flex:1.53}
 .personalDials .stage{height:465rem}
 .foot .scan img{mask:radial-gradient(ellipse 45% 68% at center,#000 70%,transparent 100%)}
 .cycle{margin:13rem 0;justify-content:space-between}
@@ -125,7 +134,6 @@ h1{font-size:34rem;letter-spacing:3rem;font-weight:460;margin:0}
 .settings input{color:var(--ink);background:#040c1a;border:1px solid #446884;font-size:18px;width:100%;height:45px;padding:0 10px}
 .settings p{font-size:15px;line-height:1.4;color:#aac6dc;margin:10px 0 16px}
 /* Touch deck. Keep the hardware controls at stable physical coordinates. */
-.layout{grid-template-columns:23.5% 50% 26.5%}
 .left{padding-inline:26rem}
 .left .title{height:56rem;font-size:26rem}
 .left h3,#preview h3,#online h3{margin:13rem 0 6rem;font-size:16rem}
@@ -197,6 +205,13 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 #quick button:nth-child(n+5){--tint:#8c91f8}
 [data-industry=mining]{--industry:#ffca76;--tool:#e8a23c}
 [data-industry=salvage]{--industry:#d7b6ff;--tool:#b789ff}
+[data-industry=refueling]{--industry:#79f4cc}
+[data-industry=refueling] #quick #ctl-docking{--tint:#79f4cc}
+[data-industry=turret]{--industry:#80e5ff}
+[data-industry=turret] #quick button{--tint:#55bde0}
+[data-industry=turret] #quick button:nth-child(2){--tint:#ffb15e}
+[data-industry=turret] #quick button:nth-child(n+3):nth-child(-n+6){--tint:#49d5c7}
+[data-industry=turret] #quick button:not(.longKey) span{font-size:18rem;letter-spacing:0}
 [data-industry] #controlsTitle,[data-industry] #quick .workKey svg,[data-industry] #quick .workKey small{color:var(--industry)}
 #quick button.workKey,#command .salvageTools{--tint:var(--tool)}
 #quick .workKey small{letter-spacing:.15rem;font-size:15rem;line-height:21rem}
@@ -392,6 +407,10 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 .personalDials .gauge{--size:66rem;height:82rem;padding-left:81rem}
 .personalDials .gauges{gap:26rem}
 .gauge.low,.gauge.negative{--tone:var(--gold)}
+[data-vital=warning]{--vital-tone:#ffde7d}
+[data-vital=critical]{--vital-tone:#ff525e}
+.gauge[data-vital]{--tone:var(--vital-tone)}
+.pilot [data-vital] :is(strong,small){color:var(--vital-tone)}
 .gauge.unknown{--tone:#8ca9be}
 .gauge strong,.gauge small{color:var(--tone);white-space:nowrap}
 .gauge span{font-size:23rem;white-space:nowrap}
@@ -407,8 +426,35 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 .gauge[data-sensor=oxygen] .track{height:14rem;--step:4%;border-radius:5rem}
 .gauge[data-sensor=water] .track,.gauge[data-sensor=hydrogen] .track{mask:none;border:1rem solid #377495;border-radius:9rem;height:14rem;padding:2rem}
 .gauge[data-sensor=water] .track i,.gauge[data-sensor=hydrogen] .track i{border-radius:6rem}
-.gauge[data-sensor=water] .track i{background:radial-gradient(ellipse 10rem 4rem at 50% 0,transparent 85%,var(--tone) 100%) 0 0/20rem 10rem;animation:tide 4s linear infinite}
-@keyframes tide{to{background-position:20rem 0}}
+.gauge[data-sensor=water]:not(.plain) .track{height:18rem;padding:1rem;background:#0b2338;box-shadow:inset 0 1rem 4rem #020e1a}
+.gauge[data-sensor=water] .track i{position:relative;overflow:hidden;background:none;color:var(--tone);border-radius:8rem 3rem 3rem 8rem}
+.gauge[data-sensor=water] .track svg{position:absolute;inset:0 auto auto 0;width:320rem;height:100%;fill:currentColor}
+.gauge[data-sensor=water] .track path:first-child{opacity:.42;transform:translateX(-22px)}
+.gauge[data-sensor=water] .track path:last-child{fill:color-mix(in srgb,currentColor 83%,#0b2338);stroke:color-mix(in srgb,currentColor 65%,white);stroke-width:1;transform:translateY(1px)}
+.gauge[data-sensor=water] .track b{position:absolute;bottom:-3rem;left:21%;border:1rem solid white;width:3rem;height:3rem;border-radius:50%;opacity:0}
+.gauge[data-sensor=water] .track b:nth-of-type(2){left:60%;width:2rem;height:2rem;animation-delay:-1.6s}
+.gauge[data-sensor=water] .track b:nth-of-type(3){left:84%;animation-delay:-.7s}
+.emblem .lobes{fill:currentColor;fill-opacity:.08;transform-origin:12px 9px}
+@media(prefers-reduced-motion:no-preference){
+  .gauge:is([data-sensor=water],[data-sensor=food])[data-vital=critical],
+  .pilot [data-vital=critical]:has(#pv2,#pv3){animation:vitalWarning 1.45s ease-in-out infinite}
+  .flowing .lobes{animation:breath 8s ease-in-out infinite}
+  .flowing[data-sensor=water] .track path:first-child{animation:ripple 3.9s linear infinite}
+  .flowing[data-sensor=water] .track path:last-child{animation:tide 2.6s linear infinite}
+  .flowing[data-sensor=water] .track b{animation-name:bubble;animation-duration:3.1s;animation-iteration-count:infinite}
+}
+@keyframes vitalWarning{0%,20%,100%{opacity:1}60%{opacity:.5}}
+@keyframes breath{
+  0%,95%,100%{transform:scale(.92,.93);fill-opacity:.06}
+  39%,45%{transform:scale(1.09,1.12);fill-opacity:.32}
+}
+@keyframes ripple{from{transform:translateX(-40px)}to{transform:translateX(0)}}
+@keyframes tide{from{transform:translateY(1px)}to{transform:translate(-40px,1px)}}
+@keyframes bubble{
+  0%{opacity:0;transform:translateY(0)}
+  20%{opacity:.7}
+  55%,100%{opacity:0;transform:translate(2rem,-11rem)}
+}
 .gauge[data-sensor=food] .track,.gauge[data-sensor=boost] .track{transform:skewX(-26deg);--step:6.25%;height:13rem}
 .gauge[data-sensor=hull] .track{--step:10%;height:12rem;clip-path:polygon(0 0,100% 0,98% 100%,2% 100%)}
 .gauge[data-sensor=shield] .track{--step:8.3333%;height:13rem;mask:linear-gradient(90deg,#000 85%,transparent 85%) 0 0/8.3333% 100%,linear-gradient(#000 38%,transparent 38% 62%,#000 62%);mask-composite:intersect}
@@ -425,16 +471,59 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 @keyframes ecg{to{transform:translateX(-90px)}}
 @keyframes heartbeat{0%,30%,100%{transform:scale(1)}12%{transform:scale(1.15);fill:color-mix(in srgb,currentColor 30%,transparent)}}
 .gauge[data-sensor=temp]:not(.unknown) .track{height:16rem;background:repeating-linear-gradient(90deg,#89aac5 0 1rem,transparent 1rem 7.14285%) 0 100%/100% 5rem no-repeat,linear-gradient(90deg,#3b86e5,#58ebdc 44%,#ffb461 68%,#f27364) 0 0/100% 6rem no-repeat;position:relative}
-.gauge[data-sensor=temp] b{position:absolute;left:var(--temp);top:-5rem;transform:translateX(-50%);height:16rem;width:4rem;background:#fff;box-shadow:0 0 6rem #031a29}
+.gauge[data-sensor=temp] b{position:absolute;left:var(--temp);top:-5rem;transform:translateX(-50%);height:16rem;width:4rem;background:var(--vital-tone,#fff);box-shadow:0 0 6rem #031a29}
 .gauge.unknown b{display:none}
-.gauge:is([data-sensor=peace],[data-sensor=life],[data-sensor=air]):not(.unknown) .track{height:12rem;background:linear-gradient(90deg,color-mix(in srgb,var(--tone) 64%,#122534),#19364d) center/100% 2rem no-repeat}
-.gauge:is([data-sensor=peace],[data-sensor=life],[data-sensor=air]) .track i{display:block;width:33rem;background:var(--tone);mask:repeating-linear-gradient(90deg,#000 0 7rem,transparent 7rem 11rem);transform:skew(-20deg)}
+.gauge[data-sensor=life]:not(.unknown) .track{height:12rem;background:linear-gradient(90deg,color-mix(in srgb,var(--tone) 64%,#122534),#19364d) center/100% 2rem no-repeat}
+.gauge[data-sensor=life] .track i{display:block;width:33rem;background:var(--tone);mask:repeating-linear-gradient(90deg,#000 0 7rem,transparent 7rem 11rem);transform:skew(-20deg)}
 .gauge:is(.unknown,.negative) .track i{display:none}
-.gauge[data-sensor=peace]:not(.unknown,.negative) .emblem:after{inset:42% 42% 47% 42%;border-radius:0;background:none;mask:none;opacity:1;border:solid currentColor;border-width:0 0 2rem 2rem;transform:rotate(-45deg)}
-.gauge[data-sensor=air]:not(.unknown,.negative) .track i{width:96rem;mask:linear-gradient(90deg,#000,transparent);background:repeating-linear-gradient(0deg,currentColor 0 2rem,transparent 2rem 5rem);color:var(--tone)}
+/* Status rings have no percentage. Keep the text still as the icon changes. */
+.gauge[data-sensor=air].negative{--tone:#ff746f}
+.gauge[data-sensor=peace].negative{--tone:#ffca76}
+.personalDials .gauge:is(#g6,#g7)>div:first-child{flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:3rem;height:56rem}
+.personalDials .gauge:is(#g6,#g7) span{color:#a8c9de;text-transform:uppercase;font-size:14rem;letter-spacing:2rem}
+.personalDials .gauge:is(#g6,#g7) strong{font-size:24rem;line-height:28rem}
+.personalDials .gauges:last-child{grid-template-columns:minmax(0,1fr)}
+.personalDials .gauges:last-child .gauge small:empty{display:none}
+.personalDials :is(#g4,#g5) strong{font-size:30rem}
+.personalDials #g5:is(:lang(fr),:lang(es),:lang(de)) span{font-size:18rem;white-space:normal;line-height:20rem}
+.personalDials #g5:is(:lang(fr),:lang(es),:lang(de)) strong{font-size:28rem}
+.personalDials #g7.negative strong{font-size:21rem}
+:lang(es) .personalDials #g7.negative strong{font-size:17rem}
+.gauge:is([data-sensor=air],[data-sensor=peace]):not(.unknown) .emblem:before{opacity:1;mask:radial-gradient(closest-side,transparent 89%,black 91% 96%,transparent 98%);background:repeating-conic-gradient(from -64deg,currentColor 0 120deg,#23445b 120deg 129deg,currentColor 129deg 166deg,#23445b 166deg 180deg)}
+.gauge:is([data-sensor=air],[data-sensor=peace]).negative .emblem:before{background:repeating-conic-gradient(from -64deg,currentColor 0 62deg,#23445b 62deg 77deg,currentColor 77deg 105deg,#23445b 105deg 180deg)}
+.gauge:is([data-sensor=air],[data-sensor=peace]) .track{position:relative;margin-top:8rem;background:linear-gradient(90deg,var(--tone),#2b607b 45%,#132f45)}
+.gauge:is([data-sensor=air],[data-sensor=peace]):not(.unknown) .track i{position:absolute;display:block;top:-1rem;height:3rem;width:15%;background:var(--tone)}
+.gauge:is([data-sensor=air],[data-sensor=peace]) .track:after{content:"";position:absolute;top:-1rem;right:0;width:3rem;height:3rem;background:#437497}
+.emblem :is(.wind,.blocked,.outside),.gauge.negative .inside,.gauge.unknown :is(.inside,.outside){display:none}
+.gauge.negative .emblem :is(.blocked,.outside){display:block}
+.gauge.negative .airflow{opacity:.6}
+.gauge.unknown[data-sensor=peace] .emblem:after{inset:48% 35%;background:currentColor;mask:none}
+@media(prefers-reduced-motion:no-preference){
+  [data-sensor=air]:not(.negative,.unknown) .wind{display:block;stroke:#d9fffe;stroke-width:1.4;stroke-dasharray:6 46}
+  [data-sensor=air]:not(.negative,.unknown) .wind path{animation:airCurrent 3.8s linear infinite;animation-delay:var(--offset,0s)}
+  .wind path:nth-child(2){--offset:-.65s}
+  .wind path:last-child{--offset:-1.64s}
+  .gauge[data-sensor=air]:not(.negative,.unknown) .track i{animation:airDrift 4.2s ease-in-out infinite;background:linear-gradient(90deg,transparent,var(--tone))}
+  .gauge[data-sensor=peace]:not(.negative,.unknown) .emblem svg{animation:zoneEnter .66s cubic-bezier(.18,.85,.25,1.22)}
+  .gauge[data-sensor=peace].negative .emblem svg{animation:zoneLeave .68s ease-out}
+}
+@keyframes airCurrent{to{stroke-dashoffset:-52}}
+@keyframes airDrift{0%{transform:translateX(0);opacity:0}20%,50%{opacity:1}90%,100%{transform:translateX(540%);opacity:0}}
+@keyframes zoneEnter{from{transform:scale(.64);opacity:.2}}
+@keyframes zoneLeave{from{transform:scale(1.18);opacity:.25}}
 .instruments label{display:flex;align-items:center;justify-content:center;gap:7rem;white-space:nowrap;margin-bottom:4rem}
 .instruments label i{display:flex;width:22rem;height:22rem;color:#79d9fa}
 .instruments label svg{width:100%;height:100%}
+.personalDials #icon0[data-weather=sun]{color:#ffda67}
+.personalDials #icon0[data-weather=snow]{color:#81d6ff}
+.personalDials :is(#icon0[data-weather=unknown],#icon1[data-scale=""],#icon2[data-scale=""],#icon2.vacuum){color:#8ba4ba}
+.personalDials #icon1[data-scale="0"] svg{stroke-width:2}
+.personalDials #icon4{color:#74e694}
+.instruments [data-radiation=unknown]{--rad:#8ca9be}
+.instruments [data-radiation=clear]{--rad:#74e694}
+.instruments [data-radiation=detected]{--rad:#ff6469}
+.instruments [data-radiation] :is(i,strong){color:var(--rad)}
+.instruments [data-radiation] svg{fill:currentColor;fill-opacity:.28;stroke-width:1.4}
 .instruments>div{white-space:nowrap}
 #root:not(.personalDials) .instruments strong{font-size:34rem;line-height:38rem}
 #root:not(.personalDials) .instruments small{font-size:19rem}
@@ -566,8 +655,9 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 .jrNote{color:var(--steel);font-size:17rem}
 /* Keep the projected shield clear of flight instruments and hull geometry. */
 #shieldField{position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
-.scan:has(#shieldField:not([hidden])) img{height:83%;width:92%;mask:radial-gradient(ellipse 42% 72% at center,#000 73%,transparent 100%)}
+.scan:has(#shieldField:not([hidden])) img{height:79%;width:auto;max-width:92%;mask:radial-gradient(ellipse 50% 62% at center,#000 67%,transparent 100%)}
 .scan:has(#shieldField:not([hidden])) .reticle{opacity:.55}
+.scan:has(#shieldField:not([hidden])):before,.scan:has(#shieldField:not([hidden])):after{width:8%;border-color:#285577}
 
 /* Short-lived feedback is reserved for observed drops in remaining charges. */
 .cmSpent{font-size:21rem;font-weight:550;letter-spacing:.5rem;color:var(--accent);border:1rem solid currentColor;padding:2rem 6rem;line-height:23rem;background:#081928;animation:cmText 1.24s ease-out both}
@@ -692,7 +782,7 @@ button.simStock{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .labelsOnly .injury:after,.labelsOnly .injury:before,.scan:has(.labelsOnly:not([hidden])) #missing{display:none}
 @media(prefers-reduced-motion:reduce){.lamp.flashing svg,#threat svg,#orbit i{animation:none!important}}
 
-/* One marker leads from the gear to just the catalogues that need attention. */
+/* One marker leads to app releases and catalogue updates. */
 button.pending:after{content:"";position:absolute;pointer-events:none;top:50%;transform:translateY(-50%);right:13px;width:9px;height:9px;border-radius:50%;background:#ffda56;box-shadow:0 0 7px #ffb82b99}
 #settings.pending:after{top:3rem;transform:none;right:9rem;width:11rem;height:11rem}
 #configure.pending:after{right:60rem;width:11rem;height:11rem}
@@ -724,12 +814,22 @@ button.pending:after{content:"";position:absolute;pointer-events:none;top:50%;tr
 #catalogues button{color:#c6e8fe;font-size:16px;min-height:38px;height:auto;padding:7px 12px}
 #catalogues #translations{justify-content:flex-start;background:#0a1e31}
 #catalogues #translations[aria-checked=true],#catalogues .buildCard.stale button,#catalogues #createAll{border-color:#56dcfa;color:#77f2ff;background:#0c4053}
-.steps,.setupBar,.appUpdate{display:flex;align-items:center;gap:12px}
+.steps,.setupBar{display:flex;align-items:center;gap:12px}
+#catalogues:has(#appUpdate){gap:7px}
+#appUpdate{display:grid;gap:7px;padding:10px 12px;border:1px solid #377493;background:linear-gradient(110deg,#133852,#091e32)}
+#appUpdate .setupBar{gap:7px;justify-content:space-between}
+#appUpdate strong{font-weight:500;flex-shrink:0}
+#appUpdate strong span{color:#ffd681}
+#releaseInfo{color:#90e7fa;text-align:right;font-size:15px;line-height:18px}
+#appUpdate button{padding-inline:7px;flex:auto}
+#appUpdate #autoRelease[aria-checked=true]{color:#87f0ff;background:#0d394d}
+#appUpdate #installRelease:enabled{color:#032034;background:#86efff;font-weight:600}
+#appUpdate #laterRelease{flex:0 0 125px}
 .steps{margin:10px 0;justify-content:space-between;color:#91b5cd}
 .steps .now{color:#65eeff;border-bottom:2px solid currentColor}
 .buildCard .buildNoteLine{grid-column:1/-1;border-top:1px solid #264862;padding-top:6px;color:#accadd;font-size:15px;line-height:18px}
 .buildCard{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;padding:9px 14px;border:1px solid #326484;background:linear-gradient(108deg,#112f46,#081929)}
-.buildCard strong,.appUpdate strong{font-weight:500;letter-spacing:1px}
+.buildCard strong{font-weight:500;letter-spacing:1px}
 .buildCard small{color:#aad4ea;font-size:16px}
 .buildCard span{justify-self:end;font-size:16px;color:#90adbf}
 .buildCard.current span{color:#75ecac}
@@ -786,7 +886,7 @@ button.pending:after{content:"";position:absolute;pointer-events:none;top:50%;tr
 #catalogues #buildProgress .buildNote{border-left:3px solid #ffca65;color:#ffe1ad;padding:12px 16px;background:#ffb7410d;line-height:1.45}
 @media(prefers-reduced-motion:reduce){#buildProgress li.active b{animation:none}}
 @keyframes checking{to{transform:rotate(360deg)}}
-#backSettings,.appUpdate button{margin-left:auto}
+#backSettings{margin-left:auto}
 #catalogues #createAll{flex:1}
 #catalogues #backSettings{min-width:108px}
 #catalogues #finish{margin-top:24px}
@@ -808,17 +908,14 @@ button.pending:after{content:"";position:absolute;pointer-events:none;top:50%;tr
 #root #command.compact section .control{height:var(--key-height)}
 /* Preserve the original instruments when the assistant is disabled. */
 .instruments:has(>#voiceTalk:not([hidden])){display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 176rem repeat(3,minmax(0,1fr))}
-.personalDials .instruments:has(>#voiceTalk:not([hidden])){grid-template-columns:1.04fr .96fr 176rem .78fr 1.22fr}
-.instruments:has(>#voiceTalk:not([hidden]))>div:nth-child(4),
-.personalDials .instruments:has(>#voiceTalk:not([hidden]))>div:nth-child(3){border-left:none}
-.personalDials .instruments:has(>#voiceTalk:not([hidden]))>div:nth-child(4){border-left:1rem solid #385877}
-#root:not(.personalDials) .instruments:has(>#voiceTalk:not([hidden])) label{font-size:15rem;letter-spacing:.65rem;gap:4rem}
+.personalDials .instruments:has(>#voiceTalk:not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr)) 176rem minmax(0,1.17fr) minmax(0,1.83fr)}
+.instruments:has(>#voiceTalk:not([hidden]))>div:nth-child(4){border-left:none}
+.instruments:has(>#voiceTalk:not([hidden])) label{font-size:15rem;letter-spacing:.65rem;gap:4rem}
 #root:not(.personalDials) .instruments:has(>#voiceTalk:not([hidden])) label i{width:18rem;height:18rem}
 /* Keep the whole centre tile tappable around the compact red voice core. */
 #voiceTalk{color:#ff465c;--edgeLight:#ff9b9d;--coreShade:#300f20;--halo:.35;background:none;clip-path:none;padding:0}
 #voiceTalk:before{display:none}
 .instruments #voiceTalk{grid-column:4;grid-row:1;height:96rem;width:100%}
-.personalDials .instruments #voiceTalk{grid-column:3}
 #voiceTalk svg{display:block;position:absolute;pointer-events:none;stroke:none;stroke-width:1;width:176rem;height:104rem}
 #voiceTalk[data-state=recording]{color:#ff394b;--edgeLight:#ffe9df;--halo:.6}
 #voiceTalk:is([data-state=waiting],[data-state=starting]){color:#ffbf6d;--edgeLight:#ffedab;--coreShade:#35202a}
@@ -876,7 +973,9 @@ header #voiceTalk svg{width:104rem;height:61rem}
 #shortcutPage[data-mode=mining]{--accent:#ffcf74}
 #shortcutPage[data-mode=station]{--accent:#7deacf}
 #shortcutModes,.shortcutGroup,.shortcutFilters,.shortcutFooter,#shortcutSlots{display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}
-#shortcutModes button{height:100%;font-size:16px;padding:0 3px}
+#shortcutModes{grid-template-columns:repeat(5,minmax(0,1fr))}
+#shortcutPage[data-mode=refueling]{--accent:#79f4cc}
+#shortcutModes button{height:100%;font-size:15px;padding:0 2px;letter-spacing:0}
 #shortcutModes .selected{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,#081d30)}
 #shortcutSlots{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 #shortcutPage .shortcutTile{--tone:var(--aqua);min-width:0;height:68px;padding:0 3px 4px;display:flex;flex-direction:column;justify-content:flex-start;font-size:14px;cursor:grab;background:linear-gradient(150deg,#123049,#09192e);line-height:1.05;border-color:#264761;touch-action:pan-y}
@@ -936,13 +1035,116 @@ header #voiceTalk svg{width:104rem;height:61rem}
 #root #mine .mineFind.navLink{font-size:17rem;gap:6rem}
 #root .left .navBack{gap:7rem}
 
-/* Wider left rail. The fixed grid tracks keep every flight control in place. */
-.layout{grid-template-columns:28.5% 45% 26.5%}
+/* The expanded rail overlays the instruments without changing the grid. */
 .left{padding-inline:20rem}
 .left.expanded{position:relative;z-index:20;width:1252rem;background:linear-gradient(145deg,#102b44,#061426 68%);box-shadow:14rem 0 42rem #010913ac;border-right:1rem solid #4587ad}
 .left .mineTabs{gap:7rem}
 #tabStrip{display:flex;flex:1;min-width:0;max-width:760rem;overflow:hidden;scrollbar-width:none}
-#tabStrip button{flex:1 0 auto;min-width:106rem;padding-inline:12rem;font-size:21rem}
+#tabStrip button{flex:1 0 auto;min-width:72rem;padding-inline:8rem;font-size:20rem;letter-spacing:.5rem}
+.left.expanded #tabStrip{max-width:900rem}
+/* Stock target. Keep the central flight display independent of this selection. */
+#ships{height:598rem;display:flex;flex-direction:column;gap:7rem;padding:8rem 0 9rem}
+#ships button{min-width:0;padding-inline:10rem}
+#ships .mineInput{justify-content:flex-start;gap:10rem}
+#ships .mineClear{width:55rem}
+#ships .mineKeys{grid-template-columns:repeat(10,minmax(0,1fr))}
+#ships .mineKeys button{height:51rem;font-size:23rem}
+#ships .mineKeys .wide{grid-column:span 2;font-size:20rem}
+#ships .mineTyping span,.sgShip span,.sgShip small,.sgHeader strong,.sgPart span,.sgGun strong,.sgCell small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sgRows{display:flex;flex-direction:column;gap:5rem}
+.sgCaption,.sgHeader,.sgArmor,.sgValues,.sgPart{display:flex;align-items:center;gap:12rem}
+.sgCaption,.sgVisual small{color:var(--aqua);text-transform:uppercase;letter-spacing:1.5rem;font-size:18rem}
+.sgHeader{height:49rem;justify-content:space-between}
+.sgHeader strong{flex:1;font-size:26rem}
+.sgHeader button{flex:none}
+#ships .sgShip,.sgPart{background:linear-gradient(90deg,#103858aa,#0b263e88);border-left:2rem solid #32658a;border-bottom:1rem solid #1e4766}
+#ships .sgShip{height:56rem;gap:14rem;clip-path:none;justify-content:flex-start}
+#ships .sgShip:before,#ships .sgLoadout:before{display:none}
+#ships .sgShip.pressing,#ships .sgLoadout.pressing{background:#1b5774}
+#ships .sgShip i{color:var(--aqua);font-style:normal;font-size:29rem}
+#ships .sgShip span,.sgPart span{flex:1;text-align:left}
+#ships small,.sgHint,.sgEmpty{color:var(--steel);font-size:17rem}
+.sgShip small{max-width:38%}
+.sgShip b{width:128rem;text-align:right;font-size:17rem;text-transform:uppercase}
+.sgPart{height:49rem;padding:0 12rem;text-transform:capitalize}
+.sgPart.vital,#ships .below{border-color:var(--gold);color:var(--gold)}
+#ships .above{color:#5dffca}
+.sgSpecs{display:grid;grid-template-columns:30% minmax(0,1fr);grid-template-rows:97rem 97rem;background:#0e2b44a8;border:1rem solid #36658b}
+.sgVisual{grid-row:span 2;display:grid;place-items:center;position:relative;background:radial-gradient(ellipse,#0c2847,#050e20);border-right:1rem solid var(--line);overflow:hidden}
+.sgVisual img{width:96%;height:168rem;object-fit:contain;align-self:start;margin-top:3rem;mix-blend-mode:screen}
+#ships .sgVisual small{position:absolute;bottom:4rem;color:var(--aqua);font-size:15rem}
+.sgValues,.sgArmor{padding:0 18rem;gap:7rem}
+.sgCell{display:flex;flex-direction:column;min-width:0;gap:3rem}
+.sgCell{flex:1}
+.sgCell strong{font-size:27rem;line-height:1.1}
+.sgValues .sgCell:last-child strong{color:var(--aqua)}
+.sgArmor{background:#18375478;border-top:1rem solid #346088}
+.sgArmor>strong{flex:1;font-size:18rem;color:var(--gold);white-space:pre-line;line-height:1.26}
+.sgArmor .sgCell strong{color:var(--gold)}
+.sgLower{display:grid;grid-template-columns:minmax(0,1.43fr) minmax(0,1fr);gap:12rem;margin-block:3rem;flex:1;min-height:0}
+.sgLeft,.sgRight{display:flex;flex-direction:column;gap:7rem;min-width:0;min-height:0}
+.sgFlight,.sgStock{background:#0d2841af;border-block:1rem solid #214760}
+.sgFlight{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:160rem;padding:10rem 12rem;gap:10rem}
+.sgFlight .sgCell{margin-left:3rem}
+.sgFlight .sgCell:not(:nth-child(3n+1)){border-right:1rem solid #254d67}
+.sgFlight .sgCell:first-child{grid-row:3;grid-column:span 3;flex-direction:row;align-items:center;justify-content:space-between;border-top:1rem solid #20445f;padding-top:5rem}
+.sgFlight .sgCell strong{font-size:21rem}
+#ships .sgFlight .sgCell small{font-size:16rem}
+#ships .sgStock{display:flex;flex:1;flex-direction:column;align-items:flex-start;justify-content:center;gap:4rem;padding:5rem 14rem;white-space:nowrap;overflow:hidden;clip-path:none}
+.sgStock span{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:18rem}
+#ships .sgStock small{flex:none;color:#80deff;font-size:15rem;letter-spacing:1rem;text-transform:uppercase}
+.sgSig span{white-space:pre;line-height:1.24}
+.sgLoadout:after{content:"›";position:absolute;right:13rem;top:3rem;color:var(--aqua)}
+.sgRight{position:relative;background:linear-gradient(145deg,#103653aa,#071f3470 58%,#102d4360);clip-path:polygon(0 0,calc(100% - 16rem) 0,100% 16rem,100% 100%,14rem 100%,0 calc(100% - 14rem))}
+.sgRight:before{content:"";position:absolute;inset:0 auto 0 0;width:1rem;background:linear-gradient(#59deff77,transparent)}
+.sgRight .sgCaption{padding:10rem 13rem 8rem;gap:8rem;background:linear-gradient(105deg,#174766a1,transparent);border-top:1rem solid #397696;letter-spacing:1.1rem;font-size:16rem}
+.sgRight .sgCaption:after{content:"";height:8rem;flex:1;background:repeating-linear-gradient(-60deg,#61d9fa66 0 2rem,transparent 2rem 6rem);mask:linear-gradient(90deg,transparent,#000)}
+.sgRight i{display:flex;flex:none}
+.sgRight svg{width:21rem;height:21rem;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.sgRight .touchTrack{flex-basis:18rem}
+.sgRight .touchTrack:before{inset-inline:8rem}
+.sgRight .touchThumb{left:6rem;right:6rem}
+.sgGun{--result:var(--steel);display:flex;flex-direction:column;gap:12rem;padding:3rem 14rem 10rem;font-size:20rem}
+.sgGun[data-tone=above]{--result:#5dffca}
+.sgGun[data-tone=below]{--result:var(--gold)}
+.sgGun+.sgGun{border-top:1rem solid #28516a;padding-top:12rem}
+.sgGun.inactive{gap:7rem;padding-bottom:5rem}
+#ships .sgState{font-size:16rem;color:var(--gold)}
+.sgGun>div:first-child{display:flex;flex-direction:column-reverse;gap:4rem;padding:2rem 0 9rem;border-bottom:1rem solid #28516a}
+.sgGun>div:first-child strong{font-size:22rem;white-space:normal;overflow-wrap:anywhere}
+#ships .sgGun>div:first-child small{font-size:16rem}
+.sgCompare{display:grid;grid-template-columns:1.25fr 1fr;gap:6rem}
+.sgCompare .sgCell:last-child{text-align:right}
+.sgCompare .sgCell strong{font-size:23rem}
+#ships .sgCompare .sgCell small{font-size:16rem}
+.sgCompare .sgCell:last-child strong{color:var(--gold)}
+.sgScale{position:relative;height:18rem;display:flex;align-items:center}
+.sgScale:before,.sgScale i{content:"";position:absolute;left:0;right:0;height:7rem;background:#24455d;mask:repeating-linear-gradient(-65deg,#000 0 6rem,transparent 6rem 8rem)}
+.sgScale i{width:var(--shot);background:linear-gradient(90deg,#289abd,var(--aqua))}
+.sgScale b{position:absolute;height:15rem;left:var(--threshold);width:2rem;background:var(--gold);box-shadow:0 0 6rem #ffce8466}
+.sgScale b:before{content:"";position:absolute;top:-3rem;left:-3rem;border:4rem solid transparent;border-top:5rem solid var(--gold)}
+.sgScale.unavailable{height:1rem;background:#28516a}
+.sgScale.unavailable:before{display:none}
+.sgVerdict{position:relative;flex-direction:row;align-items:center;gap:8rem;padding:11rem 2rem 10rem 0;color:var(--result);background:linear-gradient(100deg,transparent,color-mix(in srgb,currentColor 10%,transparent),transparent)}
+.sgVerdict:before{content:"";position:absolute;inset:0 0 auto;height:1rem;background:linear-gradient(90deg,transparent,currentColor,transparent);opacity:.5}
+.sgVerdict svg{width:24rem;height:24rem}
+#ships .sgVerdict small{color:inherit;text-transform:uppercase;font-size:16rem;font-weight:600;white-space:normal}
+.sgVerdict strong{flex:none;margin-left:auto;font-size:26rem;letter-spacing:.3rem}
+.sgVerdict.wideMargin{gap:5rem}
+.sgVerdict.wideMargin strong{font-size:22rem;letter-spacing:0}
+#ships .sgVerdict.wideMargin small{font-size:15rem;overflow-wrap:anywhere}
+.sgEmpty{flex:1;display:grid;place-items:center;text-align:center;padding:20rem}
+.sgHint{margin:0;text-align:center;line-height:1.3}
+.sgLower.sgSolo{display:flex}
+.sgSolo .sgLeft{width:100%;gap:10rem}
+.sgSolo .sgFlight{padding:10rem 18rem;gap:12rem 16rem;height:187rem}
+.sgSolo .sgFlight .sgCell strong{font-size:25rem}
+#ships .sgSolo .sgCell small{font-size:18rem}
+#ships .sgSolo .sgStock,.expanded #ships .sgStock{flex-direction:row;align-items:center;justify-content:flex-start;gap:20rem;padding-inline:20rem}
+#ships .sgSolo .sgStock small{min-width:116rem;font-size:17rem}
+.sgSolo .sgStock span{font-size:21rem}
+.left.expanded .sgSpecs{grid-template-columns:23% minmax(0,1fr)}
+.left.expanded .sgValues,.left.expanded .sgArmor{padding-inline:26rem}
 .left #growPanel{padding:0;width:54rem;height:46rem;flex:none;color:var(--aqua);border-left:1rem solid #325a77}
 #growPanel svg{width:26rem;height:26rem}
 #quick button{grid-template-columns:29rem minmax(0,1fr);padding:7rem;column-gap:4rem}
@@ -1056,7 +1258,7 @@ header #voiceTalk svg{width:104rem;height:61rem}
 #market .mineKeys .wide{grid-column:span 2}
 /* Half-key columns center the nine home-row keys. Space and Delete share
    the three remaining key widths after ZXCVBNM. */
-:is(#mine,#plans,#market) .mineKeys[data-layout=qwerty]{grid-template-columns:repeat(20,minmax(0,1fr))}
+:is(#mine,#plans,#market,#ships) .mineKeys[data-layout=qwerty]{grid-template-columns:repeat(20,minmax(0,1fr))}
 .mineKeys[data-layout=qwerty] button{grid-column:span 2}
 .mineKeys[data-layout=qwerty] button:nth-child(21){grid-column:2 / span 2}
 :is(#mine,#plans,#market) .mineKeys[data-layout=qwerty] .wide{grid-column:span 3}

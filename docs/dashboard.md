@@ -8,7 +8,7 @@ Close the window to hide the dashboard in the system tray. Select its icon to re
 
 ## Navigation
 
-The left panel opens on **Journal**, followed by **Contracts**, **Blueprints**, **Mining** and **UEX**. Swipe the tab strip if it overflows. Tap the expand icon to overlay the wider view on the centre instruments. The width stays the same when you switch tabs. Tap the icon again or tap to the right of the expanded panel to collapse it. That first touch is consumed. Navigation links use icons, an underline and chevrons. Filters have a border.
+The left panel opens on **Journal**, followed by **Contracts**, **Blueprints**, **Mining**, **UEX** and **Ships**. Swipe the tab strip if it overflows. Tap the expand icon to overlay the wider view on the centre instruments. The width stays the same when you switch tabs. Tap the icon again or tap to the right of the expanded panel to collapse it. That first touch is consumed. Navigation links use icons, an underline and chevrons. Filters have a border.
 
 To check touch input without sending a game command, keep the game in the foreground with menus closed. Open **Contracts**, tap **Objectives** and go back. The game cursor should stay hidden and the camera should respond without another click. Open a game menu to check the cursor returns. The companion uses a transparent cursor when the foreground game confines the mouse outside the panel. The separate advanced settings window takes focus for keyboard entry.
 
@@ -78,6 +78,9 @@ Search the active catalogue by part of a plan name, the resulting item or its in
 | All | Every matching catalogue recipe, including those with no known source. |
 | Mission rewards | Plans identified as possible rewards for successful contracts. |
 | Owned | Default blueprints plus unambiguously matched receipts from the same channel's Journal. |
+| New | Blueprints with an identifier absent from the previous distinct game build catalogued on the same channel. |
+
+**New** needs two local catalogues. The first build establishes a baseline. Rebuilding the same game version or changing a translation keeps that baseline. Skipping a patch combines the changes since your last catalogued build. A missing comparison is shown separately from a comparison with zero additions. For newly acquired plans, use **Journal → Blueprints**.
 
 A check mark indicates recognised ownership in lists and details. The filter remains in effect during a search. Duplicate receipts count once. **Unmatched** lists notifications without a unique catalogue match and excludes them from the count. Ownership is a local estimate subject to [log retention](#what-happens-if-logs-are-cleared), shared installations and resets.
 
@@ -124,11 +127,27 @@ After an empty response, the app retries once after three seconds and keeps prev
 
 Search for an item by name, filter by system and compare shops. For components, narrow the list by type, class and grade. Apply a ship filter only when you want to check its slots. The current vehicle, last known vehicle and manual selection are distinct. **Stock** indicates a factory fit. **Unverified** means the available slot data cannot confirm compatibility. A matching size alone is insufficient. **Browser** opens the UEX entry in your default Windows browser.
 
+## Ships
+
+Select **Ships** and search for a model. The projection, hull parts and factory loadout come from the selected channel’s local catalogue. **Hull HP** adds up all listed parts, including **Vital HP**. Open **Parts** to see which individual sections can trigger destruction. Open **Stock guns** to see the full list across mounts. Stock shield capacity sums the installed generators. Flight figures include NAV, SCM, forward boost and rotation rates.
+
+**Signatures · SCM** compares factory loadouts under the same reference conditions. **≈** marks an estimate. **EM** uses the online emissions of each installed power plant, gun and cooler at nominal output, shields at 75%, two power segments per radar and one per life support generator, respecting each component’s minimum. The quantum drive is off. **IR** assumes a fixed cooling load of 28/68 (about 41%) across the stock coolers. This is a comparison profile, so the actual power allocation, heat and emissions in flight can differ. **CS Z** is the Z-axis radar cross section recorded in the game files. A dash means the catalogue lacks the necessary data. Rebuild an older catalogue to populate the new fields.
+
+**Deflection check** appears when the current seat reports weapons. This includes ground vehicles that report seat weapons without a vehicle data block. The cyan bar shows damage per projectile. The gold marker shows the selected model’s energy or physical threshold with intact armor. A positive margin means that one projectile exceeds the threshold if it reaches the armor. Shields, falloff, damaged armor and weak points can change the outcome. The target is selected manually. Its current condition is unknown.
+
+![Selected stock ship on the left with a negative deflection margin for the current weapon and the active ship in the centre](images/ships-deflection.png)
+
 ## Right-hand controls
 
 Check the role in the top-right corner when you board a vehicle or change seats. The companion builds the controls for that role from the actions the game reports. The panel updates independently of the left tab, so you can keep a contract or a mining search open. The status line at the bottom tells you when controls are ready or the game needs focus.
 
 ### On foot and in EVA
+
+The health cross loses pixels as health drops and reforms as you recover. The percentage and the outer ring show your remaining health.
+
+The personal gauges and the bottom row in a vehicle share the same alerts. Water and food turn yellow at 40% and red at 25%. Oxygen turns yellow at 33% and red at 13%. Body temperature turns yellow outside 36.5–37.5 °C and red outside 34–39 °C. These thresholds apply to the player even while the ship instruments are visible.
+
+Critical water and food readings pulse gently in both views. On foot, the water animation stays inside the measured fill level. The lung icon moves faster as oxygen drops and stops at zero or when the reading is missing. This animation illustrates the oxygen reserve. Only the pulse uses the heart rate reported by the game. These effects respect reduced motion.
 
 - **Personal** gives you the helmet, flashlight, visor wipe, mobiGlas, star map and inventory.
 - **Gestures** lets you wave, point, salute, sit and perform other emotes.
@@ -144,7 +163,11 @@ As a **pilot**, use **Flight assists** to adjust G-Safe, ESP, decoupled flight o
 
 ![Flight assists, scanning, ship systems, weapons and emergency controls on the right](images/flight-controls.png)
 
-In a **crew** or **gunner** seat, look for **Seat controls** to open mobiGlas, use the star map or hail a target. Gunners can also adjust the weapon settings available at their seat. For [ground vehicles](#ground-vehicles-and-powered-suits), recognising the model from a seat alone cannot enable controls.
+In a **crew** or **gunner** seat, look for **Seat controls** to open mobiGlas, use the star map or hail a target. For [ground vehicles](#ground-vehicles-and-powered-suits), recognising the model from a seat alone cannot enable controls.
+
+### Turret mode
+
+When the game reports turret control and weapon settings, the centre row shows gimbal lock, staggered fire, single PIP, lag PIP, PIP fading, precision lines and UI magnification. The right panel also offers light amplification when the turret provides it. **Hull** still shows overall vehicle health. Mining and salvage modes keep their own centre rows.
 
 ### Mining mode
 
@@ -166,7 +189,7 @@ Open **Advanced settings → Shortcuts**. Each mode has seven slots. The library
 
 1. Filter by action group or search in English or the current interface language.
 2. Drag an icon onto a slot, or tap the action and then the slot. Dragging between assigned slots swaps them. Swipe on the labels to scroll.
-3. **Reset mode** restores just the active row. **Save changes** saves all four rows. **Cancel** discards the current edits.
+3. **Reset mode** restores just the active row. **Save changes** saves all five rows. **Cancel** discards the current edits.
 
 Selections are stored locally in `settings/shortcuts.json`. Unavailable actions stay dimmed and long presses follow their assigned actions. The editor sends no game commands.
 
@@ -178,6 +201,7 @@ Selections are stored locally in `settings/shortcuts.json`. Unavailable actions 
 | Recognised station, armistice zone or missing location | Power, Engines, Gear, Doors, ATC, Cargo ATC, Docking |
 | Mining mode | Power, laser type, module, three consumables and jettison |
 | Salvage mode | Power, Engines, left head, right head, fracture, disintegrate and all heads |
+| Refueling mode | Power, Engines, Weapons, Shields, Gear, Doors, Docking |
 
 Industrial modes follow the active seat's operating mode without switching the left tab. The right panel groups secondary controls, including module, aiming, spacing and tractor beam adjustments. The game may not report the selected salvage heads. Station detection uses place names and identifiers, so the row can stay visible while hovering inside a hangar or leaving its area. If the centre row lacks ATC, look on the right when the game offers it.
 
@@ -224,7 +248,7 @@ The active generation's `outfits` cache stores compressed meshes and an index co
 | Heart rate | Blue below 90 bpm, yellow from 90 to 170 inclusive and red above 170. The illustrative trace follows BPM and disappears without a valid reading. |
 | Temperature | The scale covers 30–44 °C. The number shows the value reported by the game. |
 | Boost | Red below 25% and flashing below 20% unless Windows reduces motion. The normal colour returns at 25%. |
-| Shields | Size and tint reflect charge. SDK order is front, rear, left and right. Two faces use front and rear halves. A single bubble or aggregate value changes the whole outline together. Missing data hides the panels. |
+| Shields | The Halo arcs shorten and change from cyan through amber to red as charge falls, without flashing. An empty face leaves a faint outline. Four faces show front, rear, left and right. Two faces split the halo into front and rear halves. A single bubble or aggregate value changes all arcs together. Missing data hides the halo. |
 | Countermeasures | An amber effect marks decoy use. A blue wave marks noise use. The count is the change between consecutive readings on the same vehicle and can combine several bursts. |
 | Flight tapes | Speed marks are spaced by 5 m/s and altitude by 20 m. North is 0°. Vertical speed spans both sides of zero. Current and peak acceleration share an adaptive scale. |
 

@@ -12,6 +12,8 @@ $sc = Join-Path $env:LOCALAPPDATA 'SC Flight Companion\app\tools\Companion.ps1'
 & $sc inputs
 & $sc status status
 & $sc read actor.vitals -Json
+& $sc show new_blueprints -Json
+& $sc show ships Corsair -Json
 & $sc actions
 ```
 

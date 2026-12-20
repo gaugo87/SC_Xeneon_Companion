@@ -3,7 +3,7 @@ namespace Missions {
     history:string[],ends:number|null}
   type Rank={name:string,threshold:number,runs:number}
   type Reward={id:string,name:string,tier:number|null,probability:number|null}
-  type Hints={objectives:string[],constants:Record<string,string>}
+  type Hints={objectives:string[],constants:Record<string,string>,requested_fuel?:"Hydrogen"|"Quantum"|"Both"|null}
   type Info={hints?:Hints,alternate_brief?:boolean,title:string,giver:string,brief:string|null,rank:string|null,gain:number|null,ranks:Rank[],rewards:Reward[]}
   type Panel="objectives"|"brief"|"reputation"|"rewards"
   const {btn,element,link}=LeftPanel
@@ -27,16 +27,26 @@ namespace Missions {
     reputationrank:"Rank",cargoroutetoken:"Route",cargogradetoken:"Grade",title:"Contract",
     creature:"Creature",items:"Items",reward:"Reward",distractionkilldescription:"Contract"
   }
+  // Legacy INI translations can spell field names literally in square brackets.
+  // Limit conversion to known slots so [BP], [100 Rep] and genuine prose survive.
+  function normalizeSlots(text:string){
+    return text.replace(/\[(target ?name\d*|objects|system|location|lieu|danger|destination|ship|item|ambush ?target|fuelrate|qtfuelrate|hydrogenfuel|qtfuel|refuelrequest|fueltype)\]/gi,
+      (_,name:string)=>"~mission("+name.replace(" ","")+")")
+      .replace(/~mission\(lieu(?=[|,)])/gi,"~mission(Location")
+  }
+  export function readableSlots(text:string){
+    return normalizeSlots(text).replace(/~mission\([^)]*\)|%(?:ls|[sdiu])\b/gi,"—")
+  }
   export function displayTitle(text:string){
-    const label=plain(text)
-    if(!/~mission\(|\[TargetName\]/i.test(label))return label
+    const label=normalizeSlots(plain(text)).replace(/%(?:ls|[sdiu])\b/gi,"—")
+    if(!/~mission\(/i.test(label))return label
     // The game catalogue and the companion can use different languages.
     // Look only at the wording around slots, never at the English field IDs.
     const words=label.replace(/~mission\([^)]*\)|\[[^\]]*\]/gi," ")
     const french=/[àâçèéêëîïôùûüœ]|\b(?:de|du|des|les?|la|un|une|dans|sur|pour|contrat|prime|vers|contre|au|aux)\b/i.test(words)
     const lang=french?"fr":/[a-z]/i.test(words)?"en":Locale.language
     return label.replace(/\s*\(Approval:\s*~mission\(approvalcode\)\)?$/i,"")
-      .replace(/\[TargetName\]|~mission\(([^|,)]+)(?:[|,]([^)]*))?\)/gi,(_,field="TargetName",kind="")=>{
+      .replace(/~mission\(([^|,)]*)(?:[|,]([^)]*))?\)/gi,(_,field:string,kind="")=>{
         const key=field.trim().toLowerCase().replace(/\d+$/,"")
         if(key==="contractor"&&/^[a-z]+Title_?[a-z]*$/i.test(kind)){
           return kind.replace(/Title_?/i," ").replace(/([a-z])([A-Z])/g,"$1 $2").trim()
@@ -68,9 +78,12 @@ namespace Missions {
   function titleText(s:string){
     return plain(s).replace(/(?:\s*\[[^\]\n]{1,160}\]\*?)+$/,"").trim()
   }
-  const slots=/~mission\((TargetName\d*|Danger|System|Location|Destination|AmbushTarget)(?:\|[^)]*)?\)/gi
+  const slots=/~mission\((TargetName\d*|Danger|System|Location|Destination|AmbushTarget|Objects|Ship|DefendLocationWrapperLocation|Item|Amount|Total|Load)(?:[|,][^)]*)?\)/gi
   function matchFields(template:string,line:string):Map<string,string>|undefined{
     if(!template||!line||/[~\[\]<>]/.test(line))return
+    // A delivered quantity and item separated by a single space are ambiguous.
+    // Bind only the destination, never guess which words belong to the item.
+    template=template.replace(/~mission\(amount\)\/~mission\(total\) (?:SCU of )?~mission\(item\)/gi,"~mission(Load)")
     const markers=[...template.matchAll(slots)]
     if(!markers.length||markers.length>4)return
     const prefix=template.slice(0,markers[0].index)
@@ -90,7 +103,12 @@ namespace Missions {
       }else if(!line.toLowerCase().endsWith(divider.toLowerCase()))return
       if(end<=pos||(!prefix&&!divider&&markers.length===1))return
       const value=line.slice(pos,end).trim(),key=token[1].toLowerCase()
-      if(!value||value.length>160||/^(?:unknown|n\/a|target|\?+|null|—)$/i.test(value)||/(?:…|\.\.\.)$/.test(value))return
+      if(!value||value.length>160||/^(?:unknown|n\/a|target|location|destination|objects|system|\?+|null|—)$/i.test(value)||/(?:…|\.\.\.)$/.test(value))return
+      if(key==="load"){
+        if(!/^[\d.,]+\s*\/\s*[\d.,]+\s+\S/.test(value))return
+        pos=end+divider.length
+        continue
+      }
       if(result.has(key)&&result.get(key)!==value)return
       result.set(key,value)
       pos=end+divider.length
@@ -110,8 +128,7 @@ namespace Missions {
     const run=offline||selected?undefined:Journal.trackedRun(t.id,expected)
     const templateTitle=titleText(title)
     const liveTitle=titleText(t.title),logTitle=titleText(run?.accept.title??"")
-    const compatible=!templateTitle.toLowerCase().includes("~mission(targetname")||
-      !liveTitle||!logTitle||liveTitle===logTitle
+    const compatible=!liveTitle||!logTitle||liveTitle===logTitle
     const titleFields=matchFields(templateTitle,liveTitle||logTitle)
     titleFields?.forEach((value,key)=>add(key,value))
     const loggedSteps=compatible?run?.objectives??[]:[]
@@ -119,18 +136,6 @@ namespace Missions {
       const line=plain(text)
       if(!line||/[~\[\]<>]|%(?:ls|[sdiu])\b/i.test(line))continue
       for(const template of hints?.objectives??[]){
-        // Delivery notices include the variable item before the pickup/drop-off.
-        const delivery=template.trim().match(/^(Collect |Deliver )~mission\(item\)( (?:From|To) )~mission\((Location|Destination)(?:\|[^)]*)?\)$/i)
-        if(delivery){
-          const [,prefix,divider,field]=delivery
-          const lower=line.toLowerCase(),sep=divider.toLowerCase()
-          const pos=lower.indexOf(sep,prefix.length)
-          if(!lower.startsWith(prefix.toLowerCase())||pos<=prefix.length||pos!==lower.lastIndexOf(sep))continue
-          const name=line.slice(pos+divider.length).trim()
-          if(!name||name.length>160)continue
-          add(field.toLowerCase(),name)
-          break
-        }
         const fields=matchFields(plain(template),line)
         if(!fields)continue
         fields.forEach((value,key)=>add(key,value))
@@ -181,22 +186,37 @@ namespace Missions {
     })
     return box
   }
+  // Some translations expand RefuelRequest into two clauses regardless of
+  // the contract. Only shorten a recognized pair when the generator resolves
+  // the requested fuel explicitly. Never infer it from missing price data.
+  const rateClause=String.raw`(~mission\((?:QT)?FuelRate\)\s*a?UEC\s*(?:par|per|por|pro|\/)\s*SCU\s*(?:(?:d['’]|de|of|du)\s*)?(?:hydrog[eè]ne?|hidr[oó]geno|wasserstoff|quantum|quantique)(?:\s+fuel)?)`
+  const connector=String.raw`\s+(?:et(?:\s+de)?|and|y|und)\s+`
+  const fuelPair=new RegExp(rateClause+connector+rateClause+String.raw`(?:[ \t]+(?=[.,;:!?]))?(?=[.,;:!?]|$|\s)`,"gi")
+  function requestedRates(text:string,kind:Hints["requested_fuel"]){
+    if(kind!=="Hydrogen"&&kind!=="Quantum")return text
+    return text.replace(fuelPair,(pair,left:string,right:string)=>{
+      const qt=(clause:string)=>/^~mission\(QTFuelRate\)/i.test(clause)
+      if(qt(left)===qt(right))return pair
+      return qt(left)===(kind==="Quantum")?left:right
+    })
+  }
   function clean(raw:string,t:Tracked,hints?:Hints,title?:string){
     const values=bindings(t,hints,title)
     const mark=(s:string)=>"\u0001"+GameText.unstyle(s).replace(/[\u0001\u0002]/g,"")+"\u0002"
-    return GameText.unstyle(raw).replace(/[\u0001\u0002]/g,"").replace(/\\r\\n|\\n|\\r/g,"\n").replace(/\\t/g," ").replace(/<br\s*\/?>/gi,"\n").replace(/<(None|Aucune?|Néant)>/gi,"$1").replace(/<\/?[a-z][\w-]*(?:[ \t]+[^<>\n]*)?\/?>/gi,"")
+    const text=normalizeSlots(GameText.unstyle(raw)).replace(/[\u0001\u0002]/g,"").replace(/\\r\\n|\\n|\\r/g,"\n").replace(/\\t/g," ").replace(/<br\s*\/?>/gi,"\n").replace(/<(None|Aucune?|Néant)>/gi,"$1").replace(/<\/?[a-z][\w-]*(?:[ \t]+[^<>\n]*)?\/?>/gi,"")
+    return requestedRates(text,hints?.requested_fuel)
       .replace(/\*\*/g,"").replace(/~mission\(Contractor\|SignOff\)/gi,"")
-      .replace(/^[ \t]*approval code[ \t:=]*~mission\(ApprovalCode\)[ \t]*\n?/gim,"")
+      .replace(/^[ \t]*(?:approval code|code d['’]approbation)[ \t:=]*~mission\(ApprovalCode\)[ \t]*\n?/gim,"")
+      .replace(/%(?:ls|[sdiu])\b/gi,"—")
       .replace(/(\b(?:an?|the) +)?~(\w+)\(([^)|,]*)(?:[|,][^)]*)?\)/gi,(_,article="",kind:string,name:string)=>{
-        const field=name.toLowerCase()
+        const field=name.trim().toLowerCase()
         const value=kind.toLowerCase()==="mission"?values.get(field):undefined
-        if(field==="location"&&!value)return mark("—")
         if(field==="ambushtarget"){
-          if(!value)return details?.alternate_brief?article+mark("[ambush target]"):(article?"the ":"")+mark("target ship")
+          if(!value)return details?.alternate_brief?mark("—"):(article?"the ":"")+mark("target ship")
           if(/^an? /i.test(article))article=/^[aeiou]/i.test(value)?"an ":"a "
           if(/^(?:an?|the) /i.test(value))article=""
         }
-        return article+mark(value??"["+(name||"variable").replace(/([a-z])([A-Z])/g,"$1 $2").toLowerCase()+"]")
+        return value?article+mark(readableSlots(value)):mark("—")
       })
       .replace(/\r/g,"").replace(/\n{3,}/g,"\n\n").trim()
   }

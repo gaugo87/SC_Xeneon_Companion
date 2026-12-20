@@ -167,6 +167,9 @@ pub fn rendering(
 fn follow(change: Option<bool>) -> ResultFlag {
     setting("follow-game", change, || preference(None).unwrap_or(false))
 }
+pub fn app_updates(change: Option<bool>) -> ResultFlag {
+    setting("check-releases", change, || true)
+}
 use std::sync::atomic::{AtomicBool, Ordering};
 const LANGUAGES: [&str; 5] = ["en", "fr", "de", "es", "zh-CN"];
 static LANGUAGE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

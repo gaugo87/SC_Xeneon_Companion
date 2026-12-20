@@ -70,9 +70,9 @@ namespace Shortcuts {
   }
 
   type Choice={label:string,group:string,hold:number}
-  const modes=["normal","station","mining","salvage"] as const
+  const modes=["normal","station","mining","salvage","refueling"] as const
   type Mode=typeof modes[number]
-  const titles={normal:"Normal",station:"Station",mining:"Mining",salvage:"Salvage"}
+  const titles={normal:"Normal",station:"Station",mining:"Mining",salvage:"Salvage",refueling:"Refueling"}
   type Rows=Record<Mode,string[]>
   type Editor={rows:Rows,defaults:Rows,actions:Choice[]}
   const sections=["Ship systems","Station","Flight assists","Modes & scanning","Mining tools","Salvage tools","Emergency"]

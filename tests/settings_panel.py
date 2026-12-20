@@ -138,7 +138,7 @@ def main():
         __TAURI__.window.getCurrentWindow=()=>({label:"settings"});
         const original=__TAURI__.core.invoke;
         window.calls=[];
-        const info={version:"test",first:true,running:0,game:false,translations:true,
+        const info=window.info={version:"test",first:true,running:0,game:false,translations:true,
           rows:{LIVE:{state:"missing",build:"123"},PTU:{state:"absent"}}};
         __TAURI__.core.invoke=async(method,args)=>{
           if(method==="inspection") return info;
@@ -169,6 +169,60 @@ def main():
         assert page.locator("#backSettings").evaluate("e => e.getBoundingClientRect().bottom <= innerHeight")
         page.locator("#backSettings").click()
         expect(page.locator("#key")).to_be_visible()
+        page.close()
+
+        updates = onboard + r"""
+        info.first=false;info.version="1.0.1";info.game=true;info.rows.LIVE.state="current";
+        const release=info.release={automatic:true,checked:true,checking:false,version:"1.0.10",progress:null,error:null};
+        const previousInvoke=__TAURI__.core.invoke;
+        __TAURI__.core.invoke=async(method,args)=>{
+          if(method==="inspection")return structuredClone(info);
+          if(method==="release_status"||method==="check_release")return structuredClone(release);
+          if(method==="release_preference"){release.automatic=args.enabled;return structuredClone(release)}
+          if(method==="install_release"){
+            calls.push(args);
+            release.progress=37;
+            await new Promise(resolve=>window.finishDownload=resolve);
+            release.progress=null;
+            throw "Installer verification failed. Nothing was installed.";
+          }
+          return previousInvoke(method,args);
+        }
+        """
+        page=page_for(updates,True)
+        expect(page.locator("#openUpdates.pending")).to_be_visible()
+        page.evaluate("window.dispatchEvent(new Event('open-updates'))")
+        expect(page.locator("#appUpdate")).to_contain_text("1.0.1 → 1.0.10")
+        expect(page.locator("#installRelease")).to_be_disabled()
+        expect(page.locator("#installUpdate")).to_be_disabled()
+        expect(page.locator("#checkRelease")).to_be_enabled()
+        expect(page.locator("#releaseInfo")).to_contain_text("Close Star Citizen")
+        page.locator("#autoRelease").click()
+        expect(page.locator("#autoRelease")).to_have_attribute("aria-checked","false")
+        page.locator("#laterRelease").click()
+        assert page.evaluate("calls.length===0&&!info.release.automatic")
+        page.evaluate("info.game=false")
+        page.locator("#openUpdates").click()
+        expect(page.locator("#installRelease")).to_be_enabled()
+        for code in ("fr","de","es","zh-CN","en"):
+            page.locator("#language").select_option(code)
+            assert page.evaluate("document.getElementById('root').scrollWidth<=innerWidth")
+            assert page.locator("#installRelease").evaluate("e=>e.getBoundingClientRect().bottom<=innerHeight")
+        page.locator("#installRelease").click()
+        expect(page.locator("#releaseInfo")).to_contain_text("37 %")
+        assert page.evaluate("calls")==[{"version":"1.0.10"}]
+        expect(page.locator("#buildLIVE")).to_be_disabled()
+        expect(page.locator("#installRelease")).to_be_disabled()
+        page.evaluate("finishDownload()")
+        expect(page.locator("#releaseInfo")).to_contain_text("Nothing was installed")
+        page.evaluate("info.release.version=null;info.release.error='Unable to check GitHub for updates.'")
+        page.locator("#checkRelease").click()
+        expect(page.locator("#releaseInfo")).to_contain_text("Unable to check")
+        expect(page.locator("#installRelease")).to_have_count(0)
+        page.evaluate("info.release.error=null")
+        page.locator("#checkRelease").click()
+        expect(page.locator("#releaseInfo")).to_have_text("Up to date")
+        expect(page.locator("#openUpdates.pending")).to_have_count(0)
         page.close()
 
         companion = onboard + r"""
@@ -336,12 +390,12 @@ def main():
         page.close()
 
         page = page_for(MINING+PLANS+CONTRACTS+HISTORY+LOCALIZED)
-        expect(page.locator("#tabStrip button")).to_have_text(["Journal","Contrats","Plans","Minage","UEX"])
+        expect(page.locator("#tabStrip button")).to_have_text(["Journal","Contrats","Plans","Minage","UEX","Vaisseaux"])
         for code, labels in [
-            ("de", ["Logbuch","Aufträge","Baupläne","Bergbau","UEX"]),
-            ("es", ["Diario","Contratos","Planos","Minería","UEX"]),
-            ("zh-CN", ["日志","合约","蓝图","采矿","UEX"]),
-            ("fr", ["Journal","Contrats","Plans","Minage","UEX"]),
+            ("de", ["Logbuch","Aufträge","Baupläne","Bergbau","UEX","Schiffe"]),
+            ("es", ["Diario","Contratos","Planos","Minería","UEX","Naves"]),
+            ("zh-CN", ["日志","合约","蓝图","采矿","UEX","飞船"]),
+            ("fr", ["Journal","Contrats","Plans","Minage","UEX","Vaisseaux"]),
         ]:
             page.evaluate("code => { sample.language=code }", code)
             expect(page.locator("#tabStrip button")).to_have_text(labels)

@@ -88,13 +88,21 @@ Settings are stored under `%LOCALAPPDATA%\SC Flight Companion\settings`. The ori
 
 The companion looks for installations at startup and checks for changes every two minutes. It recognises subdirectories with a valid `Data.p4k` and `build_manifest.id`. LIVE and PTU each have a separate catalogue and telemetry connection. Additional installations, including HOTFIX and EPTU, appear with their build number for reference.
 
-A yellow dot marks a missing or outdated catalogue. Close the game, then go to **Advanced settings → Updates** and select **Create** or **Update** for that channel. This starts extraction immediately. **Refresh** repeats detection. The indicator clears when the catalogue matches the game build.
+A yellow dot marks a missing or outdated catalogue or an available app update. Close the game, then go to **Advanced settings → Updates** and select **Create** or **Update** for that channel. This starts extraction immediately. **Refresh** repeats detection. Each catalogue indicator clears when the catalogue matches the game build.
 
 ![Local catalogue status, translation controls and application updates](images/catalogues.png)
 
 The build reads local game files and reconstructs the catalogue and 3D visuals, including ships, ground vehicles and outfits. It uses a temporary directory, validates the result and switches the active generation only after success. An error or a game update during extraction leaves the previous generation in place. Older generations stay on disk. A per-channel lock prevents concurrent builds.
 
-To update the companion itself, choose **Advanced settings → Updates → Install app update…** and select a newer local installer. The filename and version checks cannot establish the file's origin. Updates preserve existing catalogues, credentials and the Journal.
+## Update the companion
+
+With **Auto-check GitHub** enabled, the companion checks the project's public GitHub release information at startup and every six hours. It sends no game data and needs no GitHub account. If a newer stable installer is available, a Windows notification and a yellow dot on the settings button point to **Advanced settings → Updates**. **Later** keeps the indicator without downloading the installer. Windows can suppress notifications during a game.
+
+1. Click the notification or open **Advanced settings → Updates**. Use **Check now** for a manual check, including when automatic checks are off.
+2. Close Star Citizen and choose **Download & install**. The companion checks that the release is still current, downloads the Windows installer and verifies its size, SHA-256 digest and product version.
+3. Confirm in Setup. The companion restarts with its existing preferences, credentials, catalogues and Journal. Cancelling leaves the installation unchanged.
+
+The digest checks that the download matches the asset on GitHub. The installer is unsigned. If the check fails, retry from **Updates**. For a manual update, download the [latest installer](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest), [verify its checksum](#verify-the-installer) and choose **Local file…**. If your version only offers **Install app update…**, use that option once to upgrade to a build with GitHub checks.
 
 ## Translations
 
