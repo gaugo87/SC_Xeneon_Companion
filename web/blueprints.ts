@@ -1,9 +1,9 @@
 namespace Blueprints {
   type Plan={id:string,tier:number,name:string,product:string,seconds:number|null,missions:number,standard:boolean,added?:boolean|null}
   type Entry=Plan&{label:string,search:string,alt:string}
-  type Material={name:string,quantity:number|null,unit:string,quality:number|null,optional:boolean,choice:number|null}
+  export type Material={name:string,quantity:number|null,unit:string,quality:number|null,optional:boolean,choice:number|null}
   type Mission={title:string,giver:string,variants:number,rank:string|null,pool:number|null,once:boolean}
-  type Detail={sources:Mission[],materials:Material[],choices:{take:number,options:number}[],incomplete:boolean}
+  type Detail={sources:Mission[],materials:Material[],choices:{take:number,options:number}[],incomplete:boolean,crafting?:Crafting.Data|null}
   const {btn,element,toggle}=LeftPanel
   const normalize=(text:string)=>text.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g,"")
   const decimal=(n:number|null)=>n==null?"—":n.toLocaleString("en-US",{maximumFractionDigits:6})
@@ -11,7 +11,8 @@ namespace Blueprints {
   let context="",channel:Channel="PTU",expected="",epoch=0
   let entries:Entry[]|undefined, selected:Entry|undefined, detail:Detail|undefined
   let choosing=false,error="",query="",filter="All",draft=""
-  let mode:"list"|"search"|"recipe"|"missions"|"unmatched"="list"
+  let mode:"list"|"search"|"recipe"|"missions"|"unmatched"|"craft"="list"
+  let simulation:Crafting.Simulator|undefined
   let loading=false,link:{id:string,tier:number}|{name:string}|undefined
   // Only a unique title can confirm ownership. The search box intentionally
   // accepts looser matches than the received-plan notifications.
@@ -123,7 +124,7 @@ namespace Blueprints {
     if(channel!==ch){logged=[];historyStatus=""}
     byName.clear();owned.clear();unmatched=[]
     context=next;channel=ch;expected=build??""
-    epoch++;loading=false;link=undefined;entries=undefined;selected=undefined;detail=undefined
+    epoch++;loading=false;link=undefined;entries=undefined;selected=undefined;detail=undefined;simulation=undefined
     PanelScroll.forget("Blueprints","Plan suggestions","Rewards","Materials")
     mode="list";choosing=false;query="";filter="All";draft=""
     error=!build?Maintenance.catalogueMessage(ch,true):mismatch?(v.game_build?Maintenance.catalogueMessage(ch,false):tr("Catalogue unavailable")):""
@@ -143,18 +144,19 @@ namespace Blueprints {
   }
   async function choose(plan:Entry){
     const token=++epoch
-    selected=plan;mode="recipe";detail=undefined;choosing=false;error=""
+    selected=plan;mode="recipe";detail=undefined;choosing=false;error="";simulation=undefined
     PanelScroll.forget("Rewards","Materials")
     draw()
     try{
       const item=await invoke<Detail>("blueprint_detail",{channel,expected,id:plan.id,tier:plan.tier})
       if(token!==epoch)return
       detail={...item,materials:item.materials.map(m=>({...m,name:GameText.label(m.name)}))}
+      if(detail.crafting&&!detail.incomplete)simulation=Crafting.create(detail.crafting,detail.materials,detail.choices)
     }catch{if(token===epoch)error=tr("Recipe unavailable · Check catalogue")}
     if(token===epoch)draw()
   }
   function back(){
-    if(choosing||mode==="missions"){choosing=false;mode="recipe";draw();return}
+    if(choosing||mode==="missions"||mode==="craft"){choosing=false;mode="recipe";draw();return}
     epoch++;selected=undefined;detail=undefined;mode="list";error="";draw()
   }
   const noBaseline="No previous catalogue for this channel. Compare after the next game update."
@@ -309,10 +311,16 @@ namespace Blueprints {
     const list=element("div","bpCost")
     if(!info.materials.length)list.append(element("p","",tr("No ingredients recorded.")))
     el.append(cap,columns,PanelScroll.list("Materials",plan.id,list,info.materials,m=>material(m,info)))
-    const hint=info.incomplete?tr("Incomplete recipe · Verify in game"):
-      info.materials.some(m=>Mining.hasMaterial(m.name))?tr("Tap › for ore locations · Refining may be needed"):
-      plan.standard?tr("Default blueprint · Catalogue data"):channel+"  /  "+expected
-    el.append(element("div","mineNote"+(info.incomplete?" alert":""),hint))
+    if(info.incomplete){
+      el.append(element("div","mineNote alert",tr("Incomplete recipe · Verify in game")))
+    }else if(simulation){
+      const open=btn(tr("Crafting simulator"),"bpSimulate",()=>{mode="craft";draw()},tr("Simulator"))
+      open.insertAdjacentHTML("afterbegin",svg("M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z"))
+      open.insertAdjacentHTML("beforeend",svg("m5 5 7 7-7 7m8-14 7 7-7 7"))
+      el.append(open)
+    }else if(!info.materials.some(m=>Mining.hasMaterial(m.name))){
+      el.append(element("div","mineNote",plan.standard?tr("Default blueprint · Catalogue data"):channel+"  /  "+expected))
+    }
   }
   export function refreshResources(){
     if(mode==="recipe"&&detail)draw()
@@ -342,6 +350,7 @@ namespace Blueprints {
       title(el,selected)
       if(choosing)browse(el)
       else if(!detail)el.append(element("p","",error||tr("Reading recipe…")))
+      else if(mode==="craft"&&simulation)simulation.draw(el)
       else recipe(el,selected,detail)
     }
   }

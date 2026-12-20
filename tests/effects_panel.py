@@ -201,6 +201,8 @@ def main():
             page.evaluate("n=>sample.frame.actor.state.crime=n",level)
             expect(page.locator("#crime")).to_have_attribute("data-level",str(level))
             expect(page.locator("#crime svg")).to_be_visible()
+            assert page.locator("#crime text").all_text_contents() == ([str(level)] if level else [])
+            assert page.locator('#crime path[stroke-width="2.8"][opacity="1"]').count() == (level or 5)
             assert page.locator("#crime").evaluate("(e)=>e.classList.contains('high')") == (level>=3)
         expect(page.locator("#jurisdiction")).to_have_text("UEE")
         expect(page.locator("#qtTime")).to_have_text("01:42")

@@ -86,6 +86,12 @@ A check mark indicates recognised ownership in lists and details. The filter rem
 
 Recipes show crafting time, materials, quantities, minimum quality and how many alternatives to select. **Incomplete recipe** indicates missing or inconsistent cost data. An internal code may stand in for a missing name.
 
+Tap **Crafting simulator** below the ingredients on a supported recipe. Move a slider for each material or tap its quality to use the keypad. **Next** saves the value and opens the next material. **Apply** returns to the results. **Reset to Q 500** respects any higher minimum. Values are entered manually and apply to one material slot at a time.
+
+The simulator estimates changes from the quality ranges in the selected build. It multiplies factors for the same property and sums additive bonuses. A dash means no range covers the selected quality. Absolute weapon values use the primary fire mode and nominal damage per projectile where available, before range loss or target protection. Other values show the multiplier or change. Results do not reflect your inventory or initiate crafting.
+
+Rebuild an older catalogue to include the quality index. Recipes with no supported effects or unresolved ingredient choices keep the regular recipe view.
+
 **Mission rewards** counts distinct issuer and title pairs in `mission_blueprints`, grouping variants. Tap it for available titles, issuers, minimum ranks and pool sizes. Tap again to return to the recipe. A possible reward does not guarantee a current mission or a drop. **No linked mission** means no usable link was found in the selected build. Reputation is highlighted in amber and blueprint tags in cyan. Original asterisks are preserved.
 
 Tap a material marked with a chevron to open a matching **Mining** search. This resets the mining method and area filters. Refining may still be required. Return to Blueprints to reopen the recipe. Changing channel or build clears the selection.
@@ -242,7 +248,7 @@ The active generation's `outfits` cache stores compressed meshes and an index co
 | Quantum travel | During an active jump the dashboard shows the destination, animated motion and the SDK's `eta_seconds`. A dash means no ETA. Rotation does not represent trip completion. |
 | Missile warning | The separate banner reads **Missile incoming** for a flashing major missile warning. Other missile warnings read **Missile alert**. The radar indicator alone cannot confirm an incoming missile. |
 | System alerts | Orange indicates a minor alert and red a major one. Power, weapons, thrusters, shields, cooling and quantum alerts identify affected systems. The radar alert can indicate a lock. Target, direction, exact fault and part-level damage may be unknown. |
-| CrimeStat | A check represents zero, with stars for levels one through five. The badge comes from the local game build. A fallback appears when artwork is missing. Without a reading, the badge disappears. |
+| CrimeStat | A check represents zero, with a number and five progress marks for levels one through five. The companion draws the badge using its own artwork. Without a reading, the badge disappears. |
 | Injuries | Markers show approximate body regions. T1 is severe, T2 moderate and T3 minor. Detection relies on English injury notices, treatment and respawn events in the current log. Missing or translated notices can leave gaps. |
 | Health and hull | The gauges use a green-to-red scale. The vehicle silhouette changes from blue at full hull through yellow to red as global health falls. |
 | Heart rate | Blue below 90 bpm, yellow from 90 to 170 inclusive and red above 170. The illustrative trace follows BPM and disappears without a valid reading. |

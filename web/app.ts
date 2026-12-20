@@ -14,6 +14,7 @@
 /// <reference path="maintenance.ts" />
 /// <reference path="shortcuts.ts" />
 /// <reference path="mining.ts" />
+/// <reference path="crafting.ts" />
 /// <reference path="blueprints.ts" />
 /// <reference path="ships.ts" />
 type Channel = "LIVE" | "PTU"
@@ -43,7 +44,7 @@ type Snapshot = {
   channel?:Channel, game_build?:string, status:string, frame?:Frame, age?:number, ready:boolean,
   focus:boolean, saved:boolean[], builds:(string|null)[], session:number
 }
-type Model = {seat_visuals?:{name:string,image:string}[],crime_icons?:FlightStatus.CrimeIcons,build:string,name:string,role:string,image?:string,flares?:number,noise?:number,
+type Model = {seat_visuals?:{name:string,image:string}[],build:string,name:string,role:string,image?:string,flares?:number,noise?:number,
   ships:number,visuals:number,contracts:number,recipes:number}
 interface Window {
   __TAURI__: {core:{invoke<T=void>(name:string, args?:Record<string,unknown>):Promise<T>},
@@ -325,8 +326,9 @@ async function fire(first:Press){
   finally{busy=false;render()}
 }
 function setupTouch(){
-  window.cancelPanelPress=()=>{endPress();PanelScroll.cancel()}
+  window.cancelPanelPress=()=>{endPress();PanelScroll.cancel();Crafting.cancel()}
   window.panelMove=(id,x,y)=>{
+    if(Crafting.move(id,x*innerWidth))return
     if(PanelScroll.move(id,x*innerWidth,y*innerHeight))endPress()
   }
   window.panelWheel=(delta,x,y)=>PanelScroll.wheel(document.elementFromPoint(x*innerWidth,y*innerHeight),delta)
@@ -339,6 +341,7 @@ function setupTouch(){
       if(LeftPanel.dismissOutside(target))return
       if(press&&performance.now()-press.at<7100){window.cancelPanelPress();return}
       endPress()
+      if(Crafting.begin(target,id,x*innerWidth))return
       if(PanelScroll.begin(target,id,x*innerWidth,y*innerHeight))return
       if(!el||el.disabled)return
       const command=bindings.get(el)
@@ -354,6 +357,7 @@ function setupTouch(){
       }
       return
     }
+    if(Crafting.move(id,x*innerWidth,true))return
     if(PanelScroll.finish(id,x*innerWidth,y*innerHeight)){endPress();return}
     const first=press;endPress()
     if(!first||id!==first.pointer||el!==first.el||el.disabled||first.session!==view?.session)return
@@ -593,7 +597,7 @@ function render(){
   Dials.hull(!image.hidden&&ship&&!onFoot?ship.health:undefined)
   set("missing",!matched&&v.channel?problem||tr("Catalogue unavailable"):(!ship&&!seatClass&&!onFoot)?tr("No active vehicle"):visual?"":tr(modelError)||(!model?"":tr("No visual available")))
   const shipKey=ship&&current?[c,off?"preview":v.session,current,build].join("/"):""
-  FlightStatus.update(f,ship,onFoot,off?[0,0,0,2,1,0]:v.injuries,matched?model?.crime_icons:undefined)
+  FlightStatus.update(f,ship,onFoot,off?[0,0,0,2,1,0]:v.injuries)
   ShieldField.update(image.hidden||ship?.quantum?.state===4?"":shipKey,ship?.shields,off)
   const stock=(kind:number)=>ship?f?.weapons?.countermeasures?.find(x=>x.kind===kind)?.amount:undefined
   for(let i=0;i<2;i++)get("try"+i).hidden=!off||!ship||!valid(stock(i+1))

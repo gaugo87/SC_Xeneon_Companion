@@ -64,22 +64,6 @@ fn png(path: &Path) -> Option<String> {
         .then(|| format!("data:image/png;base64,{}", STANDARD.encode(buf)))
 }
 
-#[derive(Serialize, Deserialize)]
-struct CrimeIcons {
-    viewbox: String,
-    fill: String,
-    outline: String,
-    levels: [String; 6],
-}
-
-fn crime_icons(dir: &Path) -> Option<CrimeIcons> {
-    let path = dir.join("crimestat.json");
-    if fs::metadata(&path).ok()?.len() > 32768 {
-        return None;
-    }
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
-}
-
 fn model_image(dir: &Path, path: &str) -> Option<String> {
     let hash = path.strip_prefix("visuals/")?.strip_suffix(".png")?;
     if hash.is_empty() || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -125,7 +109,6 @@ fn seat_candidates(db: &Connection, seat: &str) -> rusqlite::Result<Vec<(String,
 #[derive(Serialize)]
 pub struct Model {
     seat_visuals: Vec<SeatVisual>,
-    crime_icons: Option<CrimeIcons>,
     build: String,
     name: String,
     role: String,
@@ -175,7 +158,6 @@ pub async fn model(
     let (ships,visuals,contracts,recipes)=db.query_row("SELECT count(*),count(DISTINCT NULLIF(image,'')),(SELECT count(*) FROM contracts),(SELECT count(*) FROM recipes) FROM ships",[],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).map_err(|_|"Catalogue incompatible")?;
     let mut m = Model {
         seat_visuals: Vec::new(),
-        crime_icons: crime_icons(&dir),
         build,
         name: String::new(),
         role: String::new(),

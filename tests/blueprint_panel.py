@@ -35,7 +35,7 @@ __TAURI__.core.invoke = async (method,args) => {
     {...plan,added:window.noBaseline?null:true}, {...plan,name:'Standard',id:'sample2',missions:0,standard:true,added:window.noBaseline?null:false}
   ];
   if(method==='blueprint_detail'){
-    if(args.id==='sample1')return result;
+    if(args.id==='sample1')return window.craftFixture||result;
     return {...result,sources:[],incomplete:true};
   }
   return mineInvoke(method,args);
@@ -72,6 +72,7 @@ def main():
         expect(page.locator(".bpMat").first).to_contain_text("Choose 1 of 2")
         expect(page.locator(".bpMission")).to_have_count(0)
         expect(page.locator(".bpMat").last).to_contain_text("[!] Torite")
+        expect(page.get_by_role("button", name="Simulator")).to_have_count(0)
         tap("7 missions")
         rows = page.locator(".bpMission")
         expect(rows).to_have_count(7)
@@ -160,6 +161,62 @@ def main():
         expect(page.locator(".bpFilters .selected")).to_have_text("Possédés")
         page.evaluate("sample.language='en'")
         expect(page.locator(".bpFilters .selected")).to_have_text("Owned")
+        page.evaluate("""() => {
+          const result=window.craftFixture={choices:[],sources:[],incomplete:false}
+          result.materials=['Riccite','Beryl','Beradom'].map(name=>({name,quantity:1,unit:"pcs",choice:null,quality:0}))
+          const mod=(key,a,b,inverse=false)=>({key,ranges:[[0,1000,a,b]],inverse,additive:false})
+          result.crafting={base:{Weapon_FireRate:600,Weapon_Damage:17.5},slots:[
+            [mod('Weapon_Recoil_Kick',1.4,.6),mod('Weapon_Recoil_Handling',1.4,.6,true)],
+            [mod('Weapon_FireRate',.88,1.12)],[mod('Weapon_Damage',.925,1.075)]]}
+        }""")
+        tap("Test Drive")
+        launcher = page.locator("#plans > .bpSimulate")
+        expect(launcher).to_have_text("Crafting simulator")
+        expect(page.locator("#plans .mineNote")).to_have_count(0)
+        assert launcher.evaluate("""button => {
+          const panel=button.closest('#plans'), list=panel.querySelector('.touchList')
+          const rect=button.getBoundingClientRect(), bounds=panel.getBoundingClientRect()
+          const last=list.querySelector('.bpMat:last-child').getBoundingClientRect()
+          return rect.top >= list.getBoundingClientRect().bottom && rect.height >= 64
+            && rect.width >= bounds.width * .95
+            && Math.abs((rect.top-last.bottom)-(bounds.bottom-rect.bottom)) <= 1
+            && rect.bottom <= bounds.bottom && list.scrollHeight <= list.clientHeight + 1
+        }""")
+        tap("Simulator")
+        expect(launcher).to_have_count(0)
+        tap("Quality · Riccite")
+        for value in ("750", "875", "900"):
+            for digit in value:
+                tap(digit)
+            tap("Apply" if value == "900" else "Next")
+        expect(page.locator(".craftMetric strong")).to_have_text(["×0.8","654RPM","18.55"])
+        expect(page.locator(".craftDelta")).to_have_text(["−20 %","+9 %","+6 %","+20 %"])
+        page.locator(".craftRail").first.evaluate("""e=>{
+          const b=e.getBoundingClientRect(),y=(b.top+b.height/2)/innerHeight
+          window.panelTap(3,true,b.left/innerWidth,y)
+          window.panelMove(3,b.right/innerWidth,y)
+          window.panelTap(3,false,b.right/innerWidth,y)
+        }""")
+        expect(page.locator(".craftNumber").first).to_have_text("Q 1000")
+        tap("Quality · Beradom")
+        for digit in "1001":
+            tap(digit)
+        expect(page.locator(".craftPadActions button").last).to_be_disabled()
+        tap("Cancel")
+        tap("Reset to Q 500")
+        expect(page.locator(".craftNumber")).to_have_text(["Q 500"]*3)
+        tap("‹  Back")
+        expect(page.locator(".bpMat")).to_have_count(3)
+        expect(launcher).to_be_visible()
+        tap("‹  Back")
+        page.evaluate("""() => {
+          window.craftFixture.materials.push({name:'Gold',quantity:1,unit:'pcs',quality:0,optional:false,choice:null})
+          window.craftFixture.crafting.slots.push([])
+        }""")
+        tap("Test Drive")
+        expect(page.locator(".bpMat")).to_have_count(4)
+        assert page.locator("#plans .touchList").evaluate("e => e.scrollHeight <= e.clientHeight + 1")
+        expect(launcher).to_be_visible()
         page.evaluate("sample.game_build = 'mismatched'")
         expect(page.locator("#plans")).to_contain_text("Update the LIVE catalogue")
         expect(page.locator(".bpMat")).to_have_count(0)

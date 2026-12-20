@@ -1,6 +1,5 @@
 """Build the neutral on-foot reference for each active catalogue, never the player's outfit."""
 import argparse
-import xml.etree.ElementTree as ET
 import json
 import os
 import re
@@ -58,54 +57,6 @@ def triangles(raw, skin, pose):
     return np.column_stack((faces, np.zeros((len(faces), 2))))
 
 
-def widget_shape(raw):
-    """Retain geometry only. Never send SVG markup, scripts or references to the UI."""
-    if len(raw) > 16384 or b"<!DOCTYPE" in raw.upper():
-        raise ValueError("Invalid HUD icon")
-    svg = ET.fromstring(raw)
-    box = svg.attrib["viewBox"]
-    if not re.fullmatch(r"(?:[0-9.]+ ){3}[0-9.]+", box):
-        raise ValueError("Invalid HUD bounds")
-    paths = []
-    for node in svg:
-        kind = node.tag.rsplit("}", 1)[-1]
-        if kind == "polygon":
-            points = node.attrib["points"].strip()
-            if not re.fullmatch(r"[0-9,. \t\n-]+", points):
-                raise ValueError("Invalid polygon")
-            paths.append("M" + points + "Z")
-        elif kind == "path" and re.fullmatch(r"[MmZzLlHhVvCcSsQqTtAa0-9,.\s+-]+", node.attrib["d"]):
-            paths.append(node.attrib["d"])
-        else:
-            raise ValueError("Unsupported icon")
-    if not paths:
-        raise ValueError("Missing symbol")
-    return box, " ".join(paths)
-
-
-def crime_icons(pak, root, source, directory):
-    channel = source["channel"]
-    pattern = re.compile(r"(?i)^data/ui/textures/vector/h_hudscreens/visor/sc/default/"
-                         r"crime_widget/pu_status_widget_crime_shield_(\w+)\.svg\t")
-    parts = {p.lower().rsplit("_shield_", 1)[-1][:-4]: stats
-             for p, stats in pak.entries(channel, pattern)}
-    names = ["fill", "outline", "tick_neutral"] + [f"{i}_star" for i in range(1, 6)]
-    shapes = []
-    for name in names:
-        stats = parts[name]
-        if stats[2] > 16384:
-            raise ValueError("Oversized HUD icon")
-        shapes.append(widget_shape(pak.extract(channel, stats)))
-    if len({box for box, _ in shapes}) != 1 or info(root, channel) != source:
-        raise ValueError("HUD icon set mismatch")
-    data = dict(viewbox=shapes[0][0], fill=shapes[0][1], outline=shapes[1][1],
-                levels=[shape for _, shape in shapes[2:]])
-    output = directory / "crimestat.json"
-    staged = Path("crimestat.tmp")
-    staged.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(staged, output)
-
-
 def render(root, channel):
     folder = app_dir() / "catalogs" / channel
     ref = json.loads((folder / "current.json").read_bytes())["generation"]
@@ -117,7 +68,7 @@ def render(root, channel):
     target = folder / ref / "pilot.png"
     marker = target.with_suffix(".pose")
     pilot_ready = target.is_file() and marker.is_file() and marker.read_bytes() == str(POSE_VERSION).encode()
-    if pilot_ready and (target.parent / "crimestat.json").is_file():
+    if pilot_ready:
         return
     os.environ["SC_ROOT"] = str(root)
     sys.path.insert(0, str(SRC))
@@ -128,12 +79,6 @@ def render(root, channel):
         try:
             os.chdir(temp)
             pak.index(channel)
-            try:
-                crime_icons(pak, root, source, target.parent)
-            except (OSError, KeyError, ValueError, AssertionError, ET.ParseError) as error:
-                print(channel, "CrimeStat icons unavailable:", type(error).__name__, file=sys.stderr)
-            if pilot_ready:
-                return
             entries = {p.lower().rsplit("/", 1)[-1]: stat for p, stat in
                        pak.entries(channel, re.compile(r"(?i)odyssey_undersuit.*\.skinm?\t"))}
             skins = {name: pak.extract(channel, entries[name[:-1]]) for name in PARTS}

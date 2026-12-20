@@ -113,6 +113,8 @@ Expand the left panel to read a full briefing and its objectives. The wider view
 
 In **Blueprints**, check a recipe, its materials and the missions that can reward it. **Owned** combines default blueprints with rewards matched to receipt notifications in your local Journal. **Mission rewards** shows possible rewards, including plans you may still need.
 
+On supported recipes, tap [**Crafting simulator**](docs/dashboard.md#blueprints) below the ingredients. Adjust each material’s quality to see how it affects the result, such as a weapon’s damage, fire rate and recoil. If you built your catalogue before version 1.2, close Star Citizen and rebuild it once under **Updates** to load the quality data.
+
 **New** compares the current game build with the previous catalogue you built on the same channel. The first catalogue sets the baseline. You can also ask the optional voice assistant to show new blueprints.
 
 ![Mission rewards for a selected blueprint](docs/images/blueprint-rewards.png)

@@ -55,6 +55,8 @@ pub struct Source {
 }
 #[derive(Serialize)]
 pub struct Material {
+    #[serde(skip)]
+    field: String,
     name: String,
     quantity: Option<f64>,
     unit: String,
@@ -73,6 +75,7 @@ pub struct Detail {
     materials: Vec<Material>,
     choices: Vec<Choice>,
     incomplete: bool,
+    crafting: Option<Value>,
 }
 
 fn open(channel: Channel, expected: &str) -> Result<Connection, &'static str> {
@@ -163,6 +166,7 @@ fn detail(db: &Connection, id: &str, tier: u32) -> rusqlite::Result<Detail> {
                 .position(|(prefix, _)| field.starts_with(prefix))
                 .map(|i| i as u32);
             Ok(Material {
+                field: field.clone(),
                 name: r.get(1)?,
                 quantity: r.get(2)?,
                 unit: r.get(3)?,
@@ -202,7 +206,51 @@ fn detail(db: &Connection, id: &str, tier: u32) -> rusqlite::Result<Detail> {
         materials,
         choices: groups.into_iter().map(|(_, x)| x).collect(),
         incomplete,
+        crafting: None,
     })
+}
+
+// Keep older catalogues usable. Read only the selected tier, from the exact
+// generation we opened, and bind effects by source path, never by display name.
+fn crafting(
+    db: &Connection,
+    channel: Channel,
+    build: &str,
+    id: &str,
+    tier: u32,
+    materials: &[Material],
+) -> Option<Value> {
+    let path = std::path::Path::new(db.path()?).with_file_name("crafting.sqlite");
+    let index = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    let version: u32 = index
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .ok()?;
+    if version != 1 {
+        return None;
+    }
+    let raw: String = index
+        .query_row(
+            "SELECT data FROM crafting WHERE blueprint=?1 AND tier=?2 AND channel=?3 AND build=?4
+         AND length(data)<=65536",
+            (id, tier, channel.name(), build),
+            |r| r.get(0),
+        )
+        .ok()?;
+    let mut sim: Value = serde_json::from_str(&raw).ok()?;
+    let by_field = sim.get_mut("slots")?.as_object_mut()?;
+    let slots: Vec<_> = materials
+        .iter()
+        .map(|m| {
+            by_field
+                .remove(&m.field)
+                .unwrap_or_else(|| Value::Array(Vec::new()))
+        })
+        .collect();
+    if !by_field.is_empty() || !slots.iter().all(Value::is_array) {
+        return None;
+    }
+    sim["slots"] = Value::Array(slots);
+    Some(sim)
 }
 
 // Each successful catalogue is published under <channel>/<build>/<generation>.
@@ -274,12 +322,47 @@ pub async fn blueprint_detail(
     id: String,
     tier: u32,
 ) -> Result<Detail, &'static str> {
-    detail(&open(channel, &expected)?, &id, tier).map_err(|_| "Blueprint unavailable")
+    let db = open(channel, &expected)?;
+    let mut result = detail(&db, &id, tier).map_err(|_| "Blueprint unavailable")?;
+    if !result.incomplete {
+        result.crafting = crafting(&db, channel, &expected, &id, tier, &result.materials);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn crafting_matches_generation_and_ingredient_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Connection::open(tmp.path().join("catalog.sqlite")).unwrap();
+        let material = |path: &str| Material {
+            field: path.into(),
+            name: "Same".into(),
+            quantity: None,
+            unit: String::new(),
+            quality: None,
+            optional: false,
+            choice: None,
+        };
+        let items = [material("b"), material("a")];
+        let lookup = |ch, version: &str, tier| crafting(&db, ch, version, "bp", tier, &items);
+        assert!(lookup(Channel::Live, "42", 0).is_none());
+        let index = Connection::open(tmp.path().join("crafting.sqlite")).unwrap();
+        index.execute_batch("PRAGMA user_version=1;
+            CREATE TABLE crafting(blueprint, tier, channel, build, data);
+            INSERT INTO crafting VALUES('bp', 0, 'LIVE', '42', '{\"slots\":{\"a\":[1],\"b\":[2]}}');").unwrap();
+        assert_eq!(
+            lookup(Channel::Live, "42", 0).unwrap()["slots"],
+            serde_json::json!([[2], [1]])
+        );
+        assert!(lookup(Channel::Ptu, "42", 0).is_none());
+        assert!(lookup(Channel::Live, "43", 0).is_none());
+        assert!(lookup(Channel::Live, "42", 1).is_none());
+        assert!(crafting(&db, Channel::Live, "42", "bp", 0, &items[1..]).is_none());
+    }
+
     #[test]
     fn previous_catalogue_is_older_and_on_the_same_channel() {
         let tmp = tempfile::tempdir().unwrap();

@@ -362,6 +362,7 @@ def build_one(root, channel, options):
                 "shops",
                 "mesh",
                 "catalog",
+                "crafting",
                 "combat",
             ):
                 print(label, module, flush=True)

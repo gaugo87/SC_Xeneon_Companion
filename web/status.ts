@@ -181,14 +181,13 @@ namespace FlightStatus {
     }
     panel.hidden=!panel.childElementCount
   }
-  export type CrimeIcons={viewbox:string,fill:string,outline:string,levels:string[]}
-  let lastIcons:CrimeIcons|undefined, lastCrime=""
-  function crimeBadge(level:number|undefined,icons?:CrimeIcons){
+  let lastCrime=""
+  function crimeBadge(level:number|undefined){
     const badge=get("crime")
-    const known=valid(level)&&Number.isInteger(level)&&level>=0
+    const known=valid(level)&&Number.isInteger(level)&&level>=0&&level<=5
     const key=Locale.language+"/"+(known?level:"unknown")
-    if(lastCrime===key&&lastIcons===icons)return
-    lastCrime=key;lastIcons=icons
+    if(lastCrime===key)return
+    lastCrime=key
     badge.replaceChildren()
     badge.hidden=!known
     badge.removeAttribute("aria-label");badge.removeAttribute("title")
@@ -201,35 +200,38 @@ namespace FlightStatus {
     const ns="http://www.w3.org/2000/svg"
     const icon=document.createElementNS(ns,"svg")
     icon.setAttribute("aria-hidden","true")
-    if(icons?.levels?.[level]){
-      icon.setAttribute("viewBox",icons.viewbox)
-      for(const path of [icons.fill,icons.outline,icons.levels[level]]){
-        const layer=document.createElementNS(ns,"path")
-        layer.setAttribute("d",path)
-        icon.append(layer)
-      }
-    }else{
-      // Older catalogues have no visor geometry. Keep the level readable.
-      icon.setAttribute("viewBox","0 0 40 48")
-      const frame=document.createElementNS(ns,"path")
-      frame.setAttribute("d","M20 2L38 8V23Q38 36 20 46Q2 36 2 23V8Z")
-      frame.setAttribute("stroke","currentColor")
+    icon.setAttribute("viewBox","0 0 44 52")
+    function line(d:string,width:number,opacity=1){
+      const path=document.createElementNS(ns,"path")
+      path.setAttribute("d",d)
+      path.setAttribute("stroke-width",String(width))
+      path.setAttribute("opacity",String(opacity))
+      icon.append(path)
+      return path
+    }
+    line("M8 5H36L42 11V29L22 48 2 29V11Z",2).setAttribute("fill","currentColor")
+    line("M3 16H7V27L13 33M41 16H37V27L31 33",1.45,.55)
+    for(let i=0;i<5;i++)line("M"+(10+i*5.2)+" 10h2.6",2.8,!level||i<level?1:.22)
+    if(level===0)line("M12.5 24 19 30.5 32 16.5",3.8)
+    else{
       const number=document.createElementNS(ns,"text")
-      number.setAttribute("x","20");number.setAttribute("y","31")
+      number.setAttribute("x","22");number.setAttribute("y","32")
       number.setAttribute("text-anchor","middle")
-      number.setAttribute("font-size","25");number.setAttribute("letter-spacing","0")
-      number.textContent=level===0?"✓":String(level)
-      icon.append(frame,number)
+      number.setAttribute("font-size","26");number.setAttribute("font-weight","570")
+      number.setAttribute("letter-spacing","0")
+      number.setAttribute("fill","currentColor");number.setAttribute("stroke","none")
+      number.textContent=String(level)
+      icon.append(number)
     }
     badge.append(icon)
   }
-  export function update(f:Frame|undefined,ship:Ship|undefined,foot:boolean,tiers?:number[],icons?:CrimeIcons){
+  export function update(f:Frame|undefined,ship:Ship|undefined,foot:boolean,tiers?:number[]){
     const a=f?.actor?.state,q=ship?.quantum
     const j=a?.location?.jurisdiction
     get("law").hidden=!j&&!valid(a?.crime)
     set("jurisdiction",j||"")
     get("jurisdiction").title=j||""
-    crimeBadge(a?.crime,icons)
+    crimeBadge(a?.crime)
     const jumping=q?.state===4
     QuantumWake.update(jumping,q?.eta)
     get("transit").hidden=!jumping
