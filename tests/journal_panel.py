@@ -68,12 +68,18 @@ def main():
         page.add_init_script(STUB + MINING + PLANS + CONTRACTS + HISTORY)
         page.goto((dist / "index.html").as_uri())
 
-        def tap(label):
-            page.get_by_role("button", name=label, exact=True).evaluate("""e => {
-              const box=e.getBoundingClientRect();
-              const x=(box.x+box.width/2)/innerWidth,y=(box.y+box.height/2)/innerHeight;
-              window.panelTap(1,true,x,y);window.panelTap(1,false,x,y);
-            }""", timeout=2500)
+        def tap(label, then_hold=None):
+            page.get_by_role("button", name=label, exact=True).evaluate("""(e, next) => {
+              function touch(button, refresh) {
+                const box=button.getBoundingClientRect();
+                const x=(box.x+box.width/2)/innerWidth,y=(box.y+box.height/2)/innerHeight;
+                window.panelTap(1,true,x,y);
+                if(refresh)render();
+                window.panelTap(1,false,x,y);
+              }
+              touch(e,false);
+              if(next)touch(document.querySelector('#missions [aria-label="'+next+'"]'),true);
+            }""", then_hold, timeout=2500)
 
         expect(page).to_have_title("SC Xeneon Companion")
         expect(page.locator("header")).to_contain_text("SC XENEON COMPANION")
@@ -111,8 +117,9 @@ def main():
         expect(page.locator(".msActive")).to_contain_text("Embuscade Demo ship")
         tap("Return to tracked mission")
         expect(page.locator(".msActive")).to_contain_text("A new live objective")
-        tap("Accepted")
-        tap("View Unresolved")
+        # Select a row immediately and refresh between touch down and up, before
+        # the next scheduled telemetry poll can hide a redundant picker redraw.
+        tap("Accepted", then_hold="View Unresolved")
         expect(page.locator(".msSummary")).to_contain_text("No contract definition")
         expect(page.locator(".msSummary mark")).to_have_count(0)
         page.evaluate("sample.contract=null")

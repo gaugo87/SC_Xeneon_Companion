@@ -310,7 +310,9 @@ namespace Missions {
       r&&r.accept.build!==build?tr("Brief unavailable for this game build"):
       (r||!off)&&t&&!t.id?tr("No contract definition in the log"):""
     const tag=JSON.stringify([ch,build,r?.id??(off?"demo":"live"),error,t?.id,t?.title,t?.giver])
-    const next=JSON.stringify([t,r?.end?.kind,choosing?[tracked?.id,tracked?.title]:!!tracked,!!v.frame])
+    // Opening the picker already draws it. An unchanged telemetry frame must
+    // keep the same rows mounted until the user's finger lifts.
+    const next=JSON.stringify([t,r?.end?.kind,tracked&&[tracked.id,tracked.title],!!v.frame])
     if(tag===key&&next===signature){if(!get("missions").hidden)clock();return}
     if(key!==tag){reset();key=tag;warning=error}
     signature=next;active=t
