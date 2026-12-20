@@ -41,12 +41,27 @@ internal class Setup {
             throw new InvalidDataException("Version mismatch");
     }
 
-    static void CloseApp(string exe) {
-        foreach (Process proc in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Binary))) {
+    const int LockTimeoutMs = 8000;
+    sealed class AppBusyException : IOException {}
+
+    internal static void CloseApp(string exe) {
+        bool closing = false;
+        foreach (Process proc in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe))) {
             using (proc) {
-                if (proc.HasExited || !String.Equals(proc.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase)) continue;
+                try {
+                    if (proc.HasExited || !String.Equals(proc.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase)) continue;
+                } catch (InvalidOperationException) {
+                    if (proc.HasExited) continue;
+                    throw;
+                }
+                closing = true;
                 if(new Version(FileVersionInfo.GetVersionInfo(exe).ProductVersion) >= new Version("0.9.1")){
-                    Process.Start(new ProcessStartInfo(exe,"--quit-for-update"){UseShellExecute=false,CreateNoWindow=true});
+                    // This second process also runs from the folder we need to rename.
+                    using (var request = Process.Start(new ProcessStartInfo(exe,"--quit-for-update"){
+                        UseShellExecute=false, CreateNoWindow=true, WorkingDirectory=Path.GetTempPath()
+                    })) {
+                        if (!request.WaitForExit(6000)) throw new AppBusyException();
+                    }
                     if(proc.WaitForExit(6000))continue;
                 }
                 // Windows may report the settings dialog before the control surface.
@@ -54,10 +69,82 @@ internal class Setup {
                     proc.Refresh();
                     if (!proc.CloseMainWindow() || proc.WaitForExit(3500)) break;
                 }
-                if (!proc.HasExited)
-                    throw new IOException(T("Close the companion and try again.","Ferme le compagnon puis réessaie."));
+                if (!proc.HasExited) throw new AppBusyException();
             }
         }
+        // Child processes can still have open handles after the main process exits.
+        if (closing) Thread.Sleep(2000);
+    }
+
+    static bool IsBusy(Exception error) {
+        if (error is AppBusyException || error is UnauthorizedAccessException) return true;
+        if (!(error is IOException)) return false;
+        int code = error.HResult & 0xffff;
+        // Access denied, current directory, sharing/lock violation, mapped file.
+        return code == 5 || code == 16 || code == 32 || code == 33 || code == 1224;
+    }
+
+    static void MoveWithRetry(string from, string to, int timeoutMs) {
+        var timer = Stopwatch.StartNew();
+        int delay = 100;
+        for (;;) {
+            try {
+                Directory.Move(from,to);
+                return;
+            } catch (Exception error) {
+                int remaining = timeoutMs - (int)timer.ElapsedMilliseconds;
+                if (!IsBusy(error) || remaining <= 0 || !Directory.Exists(from) ||
+                    Directory.Exists(to) || File.Exists(to)) throw;
+                Thread.Sleep(Math.Min(delay,remaining));
+                delay = Math.Min(500,delay * 2);
+            }
+        }
+    }
+
+    internal static void ReplaceApp(string stage, string app, string backup, int timeoutMs) {
+        bool upgrade = Directory.Exists(app);
+        if (upgrade) MoveWithRetry(app,backup,timeoutMs);
+        try {
+            MoveWithRetry(stage,app,timeoutMs);
+        } catch {
+            // Restore the old version before offering a retry or returning an error.
+            if (upgrade && !Directory.Exists(app)) MoveWithRetry(backup,app,timeoutMs);
+            throw;
+        }
+    }
+
+    static bool Install(string stage, string app, string exe, bool quiet) {
+        var root = Path.GetDirectoryName(app);
+        Directory.SetCurrentDirectory(root);
+        var backup = Path.Combine(root,"app-backup-"+Guid.NewGuid().ToString("N"));
+        for (;;) {
+            if (Directory.Exists(app) && (!File.Exists(exe) || (File.GetAttributes(app)&FileAttributes.ReparsePoint)!=0))
+                throw new IOException(T("Unexpected installation folder.","Dossier d’installation inattendu."));
+            try {
+                if (File.Exists(exe)) {
+                    CheckGameClosed();
+                    var old = new Version(FileVersionInfo.GetVersionInfo(exe).ProductVersion);
+                    if (old > new Version(VersionText)) throw new IOException(T("Newer version already installed.","Une version plus récente est installée."));
+                    CloseApp(exe);
+                    CheckGameClosed();
+                }
+                ReplaceApp(stage,app,backup,LockTimeoutMs);
+                return true;
+            } catch (Exception error) {
+                if (quiet || !IsBusy(error) || Directory.Exists(backup)) throw;
+                var message = T("Windows still blocks access to the application folder. Close the companion and any windows using that folder, then retry.",
+                    "Windows bloque encore l’accès au dossier de l’application. Fermez le compagnon et les fenêtres qui utilisent ce dossier, puis réessayez.");
+                if (File.Exists(exe))
+                    message += "\n\n"+T("You can also cancel and keep the current version.",
+                                        "Vous pouvez aussi annuler pour conserver la version actuelle.");
+                if (MessageBox.Show(message,Name,MessageBoxButtons.RetryCancel,MessageBoxIcon.Warning)!=DialogResult.Retry) return false;
+            }
+        }
+    }
+
+    static void CheckGameClosed() {
+        if (Process.GetProcessesByName("StarCitizen").Length != 0)
+            throw new IOException(T("Close Star Citizen before updating.","Fermez Star Citizen avant la mise à jour."));
     }
 
     static void Shortcut(string exe) {
@@ -92,22 +179,8 @@ internal class Setup {
                 ownStage=true;
                 Unpack(stage);
                 if (verify) return 0;
-                if (Directory.Exists(app) && (!File.Exists(exe) || (File.GetAttributes(app)&FileAttributes.ReparsePoint)!=0))
-                    throw new IOException(T("Unexpected installation folder.","Dossier d’installation inattendu."));
-                if (File.Exists(exe)) {
-                    if (Process.GetProcessesByName("StarCitizen").Length != 0)
-                        throw new IOException(T("Close Star Citizen before updating.","Fermez Star Citizen avant la mise à jour."));
-                    var old = new Version(FileVersionInfo.GetVersionInfo(exe).ProductVersion);
-                    if (old > new Version(VersionText)) throw new IOException(T("Newer version already installed.","Une version plus récente est installée."));
-                    CloseApp(exe);
-                }
-                var backup = Path.Combine(root,"app-backup-"+Guid.NewGuid().ToString("N"));
-                if (Directory.Exists(app)) Directory.Move(app,backup);
-                try { Directory.Move(stage,app);ownStage=false; }
-                catch {
-                    if (Directory.Exists(backup) && !Directory.Exists(app)) Directory.Move(backup,app);
-                    throw;
-                }
+                if (!Install(stage,app,exe,quiet)) return 1;
+                ownStage=false;
                 if (!quiet) {
                     try { Shortcut(exe); }
                     catch { MessageBox.Show(T("Start menu shortcut unavailable.","Raccourci du menu Démarrer indisponible."),Name); }
@@ -119,7 +192,12 @@ internal class Setup {
             if (!quiet) MessageBox.Show(e.Message,Name,MessageBoxButtons.OK,MessageBoxIcon.Error);
             return 1;
         } finally {
-            if (ownStage && Directory.Exists(stage)) Directory.Delete(stage,true);
+            // A locked staging folder must not turn cancellation into an unhandled error.
+            if (ownStage && Directory.Exists(stage)) {
+                try { Directory.Delete(stage,true); }
+                catch (IOException) {}
+                catch (UnauthorizedAccessException) {}
+            }
         }
     }
 }

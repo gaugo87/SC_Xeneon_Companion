@@ -246,6 +246,7 @@ pub async fn choose_update(window: WebviewWindow) -> Result<(), &'static str> {
     tauri::async_runtime::spawn_blocking(move || {
         let _job = job;
         let out = script("Update.ps1")?
+            .current_dir(std::env::temp_dir())
             .arg("-Current")
             .arg(env!("CARGO_PKG_VERSION"))
             .output()

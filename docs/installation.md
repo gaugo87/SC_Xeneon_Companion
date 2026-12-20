@@ -100,7 +100,9 @@ With **Auto-check GitHub** enabled, the companion checks the project's public Gi
 
 1. Click the notification or open **Advanced settings → Updates**. Use **Check now** for a manual check, including when automatic checks are off.
 2. Close Star Citizen and choose **Download & install**. The companion checks that the release is still current, downloads the Windows installer and verifies its size, SHA-256 digest and product version.
-3. Confirm in Setup. The companion restarts with its existing preferences, credentials, catalogues and Journal. Cancelling leaves the installation unchanged.
+3. Confirm in Setup. It waits for the companion to exit and retries automatically if Windows still has the application folder open. The companion restarts with its existing preferences, credentials, catalogues and Journal.
+
+If Windows keeps the folder busy, close any windows using the application folder and select **Retry**. You can also select **Cancel** and reopen the previous version from the Start menu.
 
 The digest checks that the download matches the asset on GitHub. The installer is unsigned. If the check fails, retry from **Updates**. For a manual update, download the [latest installer](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest), [verify its checksum](#verify-the-installer) and choose **Local file…**. If your version only offers **Install app update…**, use that option once to upgrade to a build with GitHub checks.
 

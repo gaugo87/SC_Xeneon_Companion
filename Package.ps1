@@ -25,6 +25,10 @@ try {
     $attributes="[assembly: System.Reflection.AssemblyVersion(""$version"")] [assembly: System.Reflection.AssemblyInformationalVersion(""$version"")]"
     [IO.File]::WriteAllText("$package\Version.cs",$attributes)
     $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    & $compiler /nologo /target:exe /main:UpgradeTests /platform:x64 /optimize+ /codepage:65001 /reference:System.IO.Compression.dll /reference:System.Windows.Forms.dll /reference:Microsoft.CSharp.dll "/out:$package\UpgradeTests.exe" "$PSScriptRoot\installer\Setup.cs" "$PSScriptRoot\installer\UpgradeTests.cs" "$package\Version.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Upgrade test compilation failed' }
+    & "$package\UpgradeTests.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Installer upgrade tests failed' }
     & $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.IO.Compression.dll /reference:System.Windows.Forms.dll /reference:Microsoft.CSharp.dll "/resource:$package\app.zip,Payload" "/out:$file" "$PSScriptRoot\installer\Setup.cs" "$package\Version.cs"
     if($LASTEXITCODE -ne 0){throw 'Installer compilation failed'}
     $check=Start-Process -FilePath $file -ArgumentList '/verify' -WindowStyle Hidden -Wait -PassThru
