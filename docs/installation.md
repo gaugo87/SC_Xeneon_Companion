@@ -82,6 +82,8 @@ Open the gear and select **Advanced settings**. The top-right menu switches betw
 
 Enable both startup options for hands-free operation. At sign-in, the companion waits in the system tray if the game is closed. It opens with the game and hides on exit. Opening it manually keeps it visible until you hide it or the game next closes. Closing the dashboard window leaves the application running. Right-click the tray icon and choose **Quit** to stop it.
 
+The companion loads WebView2 when you open the dashboard or settings. Once both windows close, it releases WebView2. Game detection and update checks keep running in the tray. Reopening the dashboard starts a fresh view.
+
 Settings are stored under `%LOCALAPPDATA%\SC Flight Companion\settings`. The original directory and executable names are retained across upgrades. The startup entry is named **SC Xeneon Companion**. Disabling it only removes an entry owned by this installation.
 
 ## After a game patch

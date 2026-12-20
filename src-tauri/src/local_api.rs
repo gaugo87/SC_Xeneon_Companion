@@ -215,6 +215,18 @@ async fn dispatch(app: &AppHandle, r: Request, cancel: oneshot::Receiver<()>) ->
         "show" | "inputs" | "tap" | "type" | "key" | "scroll"
             if r.op != "show" || VIEWS.contains(&r.name.as_str()) =>
         {
+            // Only an explicit navigation request may wake a sleeping panel.
+            // Wait for the deferred scripts before sending the request once.
+            if r.op == "show" && !panel::ready() {
+                crate::startup::restore_panel();
+                timeout(Duration::from_secs(12), async {
+                    while !panel::ready() {
+                        tokio::time::sleep(Duration::from_millis(25)).await;
+                    }
+                })
+                .await
+                .map_err(|_| "Panel startup timed out")?;
+            }
             let window = app.get_webview_window("main").ok_or("Panel unavailable")?;
             let id = SERIAL.fetch_add(1, Ordering::Relaxed) + 1;
             let data = json!({"id":id,"name":r.name,"query":r.query,"to":r.to,"expand":r.expand,

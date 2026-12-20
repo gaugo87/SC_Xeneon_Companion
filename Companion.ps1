@@ -50,7 +50,8 @@ try {
     $pipe.Write($bytes,0,$bytes.Length)
     $reader = [IO.StreamReader]::new($pipe,$utf8)
     $line = $reader.ReadLineAsync()
-    if (!$line.Wait(9000)) { throw 'No response. An action may have been sent. Do not retry automatically.' }
+    $timeoutMs = if ($Operation -eq 'show') { 20000 } else { 9000 }
+    if (!$line.Wait($timeoutMs)) { throw 'No response. An action may have been sent. Do not retry automatically.' }
     if (!$line.Result) { throw 'Companion disconnected.' }
     $reply = ConvertFrom-Json -InputObject $line.Result
     if (!$reply.ok) { throw $reply.error }

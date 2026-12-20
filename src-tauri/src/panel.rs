@@ -1,6 +1,14 @@
 //! The touch surface is a separate, owned, non-activating native popup.
 //! WebView2 never receives a native focus event from a panel tap.
-use std::{mem::zeroed, ptr::null_mut, sync::OnceLock};
+use std::{
+    cell::Cell,
+    mem::zeroed,
+    ptr::null_mut,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
+};
 use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows_sys::Win32::UI::Input::{GetCurrentInputMessageSource, IMDT_PEN, IMDT_TOUCH};
 use windows_sys::Win32::UI::Shell::{
@@ -20,6 +28,8 @@ const TRAY: u32 = WM_APP + 0x53;
 const UPDATE: u32 = WM_APP + 0x54;
 const QUIT: u32 = WM_APP + 0x55;
 const RESTORE: u32 = WM_APP + 0x56;
+const BUILT: u32 = WM_APP + 0x57;
+const RELEASED: u32 = WM_APP + 0x58;
 fn wide(dst: &mut [u16], s: &str) {
     let n = dst.len() - 1;
     for (d, c) in dst.iter_mut().take(n).zip(s.encode_utf16()) {
@@ -36,9 +46,6 @@ unsafe fn tray(h: HWND, action: u32, channel: usize) -> bool {
         d.uCallbackMessage = TRAY;
         d.hIcon = LoadIconW(GetModuleHandleW(null_mut()), 32512usize as _);
         if d.hIcon.is_null() {
-            d.hIcon = SendMessageW(GetWindow(h, GW_OWNER), WM_GETICON, ICON_SMALL as _, 0) as _;
-        }
-        if d.hIcon.is_null() {
             d.hIcon = LoadIconW(null_mut(), IDI_APPLICATION)
         }
         wide(&mut d.szTip, "SC Xeneon Companion");
@@ -47,7 +54,9 @@ unsafe fn tray(h: HWND, action: u32, channel: usize) -> bool {
         d.dwInfoFlags = NIIF_INFO;
         wide(&mut d.szInfoTitle, "SC Xeneon Companion");
         let msg = if channel == 3 {
-            let Some(v) = crate::updates::available_version() else { return false };
+            let Some(v) = crate::updates::available_version() else {
+                return false;
+            };
             match crate::startup::locale() {
                 "fr" => format!("Version {v} disponible. Clique pour ouvrir les mises à jour."),
                 "de" => format!("Version {v} verfügbar. Klicken, um Updates zu öffnen."),
@@ -58,11 +67,11 @@ unsafe fn tray(h: HWND, action: u32, channel: usize) -> bool {
         } else {
             let name = if channel == 1 { "LIVE" } else { "PTU" };
             match crate::startup::locale() {
-            "fr" => format!("Mise à jour du jeu détectée. Actualise le catalogue {name}."),
-            "de" => format!("Spielupdate erkannt. Katalog {name} aktualisieren."),
-            "es" => format!("Nueva versión del juego. Actualiza el catálogo {name}."),
-            "zh-CN" => format!("检测到游戏更新，请更新 {name} 目录。"),
-            _ => format!("Game update detected. Update the {name} catalogue."),
+                "fr" => format!("Mise à jour du jeu détectée. Actualise le catalogue {name}."),
+                "de" => format!("Spielupdate erkannt. Katalog {name} aktualisieren."),
+                "es" => format!("Nueva versión del juego. Actualiza el catálogo {name}."),
+                "zh-CN" => format!("检测到游戏更新，请更新 {name} 目录。"),
+                _ => format!("Game update detected. Update the {name} catalogue."),
             }
         };
         wide(&mut d.szInfo, &msg);
@@ -70,20 +79,17 @@ unsafe fn tray(h: HWND, action: u32, channel: usize) -> bool {
     Shell_NotifyIconW(action, &d) != 0
 }
 pub fn release_changed() {
-    if let Some(window) = PANEL.get() {
+    if let Some(app) = APP.get() {
         let event = "window.dispatchEvent(new Event('companion-release'))";
-        let _ = window.eval(event);
-        if let Some(settings) = window.app_handle().get_webview_window("settings") {
-            let _ = settings.eval(event);
+        for label in ["main", "settings"] {
+            if let Some(window) = app.get_webview_window(label) {
+                let _ = window.eval(event);
+            }
         }
     }
 }
 pub fn notify_update(id: usize) {
-    if let Some(&h) = SURFACE.get() {
-        unsafe {
-            PostMessageW(h as HWND, UPDATE, id, 0);
-        }
-    }
+    post(UPDATE, id);
 }
 pub fn quit_existing() {
     unsafe {
@@ -127,18 +133,31 @@ unsafe fn tray_menu(h: HWND) {
         PostMessageW(h, QUIT, 0, 0);
     }
 }
-static PANEL: OnceLock<WebviewWindow> = OnceLock::new();
-
-static SURFACE: OnceLock<usize> = OnceLock::new();
+static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
+static HOST: OnceLock<usize> = OnceLock::new();
+static PAGE_READY: AtomicBool = AtomicBool::new(false);
 const PRESENT: u32 = WM_APP + 0x52;
 const TOUCH_TITLE: windows_sys::core::PCWSTR = w!("SC Xeneon Companion Touch");
 
-pub fn visibility(show: bool) {
-    if let Some(&handle) = SURFACE.get() {
+fn panel() -> Option<WebviewWindow> {
+    APP.get()?.get_webview_window("main")
+}
+fn post(message: u32, param: usize) {
+    if let Some(&handle) = HOST.get() {
         unsafe {
-            PostMessageW(handle as HWND, PRESENT, show as usize, 0);
+            PostMessageW(handle as HWND, message, param, 0);
         }
     }
+}
+pub fn visibility(show: bool) {
+    post(PRESENT, show as usize);
+}
+pub fn destroyed() {
+    PAGE_READY.store(false, Ordering::Release);
+    post(RELEASED, 0);
+}
+pub fn ready() -> bool {
+    PAGE_READY.load(Ordering::Acquire)
 }
 // Opening a second copy from a shortcut restores the existing panel.
 pub fn restore_existing() {
@@ -218,7 +237,7 @@ unsafe extern "system" fn owner_proc(
         return 1;
     }
     if msg == WM_CLOSE {
-        present(data as HWND, false);
+        visibility(false);
         return 0;
     }
     let result = windows_sys::Win32::UI::Shell::DefSubclassProc(h, msg, wp, lp);
@@ -234,7 +253,7 @@ unsafe fn present(surface: HWND, show: bool) {
         return;
     }
     if !show {
-        if let Some(window) = PANEL.get() {
+        if let Some(window) = panel() {
             let _ = window.eval("window.cancelPanelPress?.()");
         }
         ShowWindow(surface, SW_HIDE);
@@ -309,20 +328,12 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             WM_CANCELMODE | WM_POINTERCAPTURECHANGED | WM_CAPTURECHANGED
         )
     {
-        if let Some(window) = PANEL.get() {
+        if let Some(window) = panel() {
             let _ = window.eval("window.cancelPanelPress?.()");
         }
         return 0;
     }
     match msg {
-        RESTORE => {
-            crate::startup::restore_panel();
-            0
-        }
-        PRESENT => {
-            present(h, wp != 0);
-            0
-        }
         WM_NCDESTROY => {
             let cursor = SetWindowLongPtrW(h, GWLP_USERDATA, 0) as HCURSOR;
             if !cursor.is_null() {
@@ -367,7 +378,7 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             let y = ((lp >> 16) as i16 as i32) - if screen { r.top } else { 0 };
             let (width, height) = (r.right - r.left, r.bottom - r.top);
             if width > 0 && height > 0 {
-                if let Some(window) = PANEL.get() {
+                if let Some(window) = panel() {
                     let event = if wheel {
                         let delta = (wp >> 16) as i16;
                         format!("panelWheel?.({delta},")
@@ -383,7 +394,27 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             0
         }
         WM_CLOSE => {
-            present(h, false);
+            visibility(false);
+            0
+        }
+        _ => DefWindowProcW(h, msg, wp, lp),
+    }
+}
+
+// This hidden top-level window survives all WebView2 lifetimes. Keep the
+// original class and title for shortcut activation and older installers.
+unsafe extern "system" fn host_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        RESTORE => {
+            crate::startup::restore_panel();
+            0
+        }
+        PRESENT | BUILT | RELEASED => {
+            transition(msg, wp);
+            0
+        }
+        WM_CLOSE => {
+            visibility(false);
             0
         }
         WM_DESTROY => {
@@ -399,8 +430,7 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                 WM_LBUTTONUP => crate::startup::restore_panel(),
                 WM_RBUTTONUP => tray_menu(h),
                 NIN_BALLOONUSERCLICK => {
-                    if let Some(w) = PANEL.get() {
-                        let app = w.app_handle().clone();
+                    if let Some(app) = APP.get().cloned() {
                         tauri::async_runtime::spawn(async move {
                             let _ = open_settings(app, crate::Channel::Live, true).await;
                         });
@@ -416,8 +446,8 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
         }
         QUIT => {
             tray(h, NIM_DELETE, 0);
-            if let Some(window) = PANEL.get() {
-                window.app_handle().exit(0)
+            if let Some(app) = APP.get() {
+                app.exit(0)
             }
             0
         }
@@ -426,6 +456,168 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
 }
 pub fn create(app: &tauri::App, autostart: bool) -> Result<(), Box<dyn std::error::Error>> {
     let minimized = crate::startup::initial_minimized(autostart);
+    APP.set(app.handle().clone())
+        .map_err(|_| "Host already exists")?;
+    unsafe {
+        let handle = GetModuleHandleW(null_mut());
+        let class = w!("SCFlightCompanionTouch");
+        let host_class = WNDCLASSW {
+            lpfnWndProc: Some(host_proc),
+            hInstance: handle,
+            lpszClassName: class,
+            ..zeroed()
+        };
+        let input_class = WNDCLASSW {
+            lpfnWndProc: Some(input),
+            hInstance: handle,
+            lpszClassName: w!("SCFlightCompanionInput"),
+            hCursor: null_mut(),
+            hbrBackground: GetStockObject(BLACK_BRUSH).cast(),
+            ..zeroed()
+        };
+        if RegisterClassW(&host_class) == 0 || RegisterClassW(&input_class) == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let host = CreateWindowExW(
+            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            class,
+            TOUCH_TITLE,
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            handle,
+            null_mut(),
+        );
+        if host.is_null() {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        HOST.set(host as usize).map_err(|_| "Host already exists")?;
+        if !tray(host, NIM_ADD, 0) || !minimized {
+            visibility(true);
+        }
+    }
+    Ok(())
+}
+
+// All transitions run on the native message thread. Windows creates and
+// destroys webviews asynchronously. A new request changes only the desired
+// state until the previous transition completes and frees the "main" label.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Phase {
+    Sleeping,
+    Opening,
+    Visible(usize),
+    Closing,
+}
+thread_local! {
+    static PHASE: Cell<Phase> = const { Cell::new(Phase::Sleeping) };
+    static WANTED: Cell<bool> = const { Cell::new(false) };
+}
+fn transition(msg: u32, param: usize) {
+    match msg {
+        PRESENT => WANTED.set(param != 0),
+        RELEASED => {
+            // Only a wake requested during our own shutdown can reopen it.
+            if PHASE.replace(Phase::Sleeping) != Phase::Closing {
+                WANTED.set(false);
+            }
+        }
+        BUILT => {
+            if PHASE.get() != Phase::Opening {
+                return;
+            }
+            if param == 0 {
+                PHASE.set(Phase::Sleeping);
+                WANTED.set(false);
+                display_error();
+                return;
+            }
+            if WANTED.get() {
+                if let Ok(surface) = attach() {
+                    PHASE.set(Phase::Visible(surface));
+                } else {
+                    WANTED.set(false);
+                    close_view();
+                    display_error();
+                    return;
+                }
+            } else {
+                close_view();
+                return;
+            }
+        }
+        _ => return,
+    }
+    match (PHASE.get(), WANTED.get()) {
+        (Phase::Sleeping, true) => {
+            PHASE.set(Phase::Opening);
+            tauri::async_runtime::spawn_blocking(|| {
+                post(BUILT, build_panel().is_ok() as usize);
+            });
+        }
+        (Phase::Visible(surface), show) => {
+            unsafe {
+                present(surface as HWND, show);
+            }
+            if !show {
+                close_view()
+            }
+        }
+        _ => {}
+    }
+}
+fn display_error() {
+    unsafe {
+        MessageBoxW(
+            null_mut(),
+            if crate::startup::locale() == "fr" {
+                w!("Impossible d’ouvrir le tableau de bord. Réessaie depuis la zone de notification.")
+            } else {
+                w!("Could not open the dashboard. Try again from the system tray.")
+            },
+            w!("SC Xeneon Companion"),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+fn close_view() {
+    PHASE.set(Phase::Closing);
+    PAGE_READY.store(false, Ordering::Release);
+    if panel().is_none_or(|window| window.destroy().is_err()) {
+        PHASE.set(Phase::Sleeping);
+    }
+}
+fn build_panel() -> tauri::Result<WebviewWindow> {
+    WebviewWindowBuilder::new(
+        APP.get().unwrap(),
+        "main",
+        WebviewUrl::App("index.html".into()),
+    )
+    .title("SC Xeneon Companion")
+    .visible(false)
+    .focused(false)
+    .focusable(false)
+    .decorations(false)
+    .resizable(false)
+    .shadow(false)
+    .skip_taskbar(false)
+    .devtools(false)
+    .background_color(tauri::window::Color(4, 13, 22, 255))
+    .on_page_load(|_, payload| {
+        PAGE_READY.store(
+            matches!(payload.event(), tauri::webview::PageLoadEvent::Finished),
+            Ordering::Release,
+        )
+    })
+    .build()
+}
+fn attach() -> Result<usize, Box<dyn std::error::Error>> {
+    let win = panel().ok_or("Panel unavailable")?;
+    let app = win.app_handle();
     let primary = app.primary_monitor()?.ok_or("No primary monitor")?;
     let secondary = app.available_monitors()?.into_iter().find(|m| {
         m.size().width == 2560 && m.size().height == 720 && m.position() != primary.position()
@@ -443,35 +635,9 @@ pub fn create(app: &tauri::App, autostart: bool) -> Result<(), Box<dyn std::erro
             HWND_TOP,
         )
     };
-    let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("SC Xeneon Companion")
-        .visible(false)
-        .focused(false)
-        .focusable(false)
-        .decorations(false)
-        .resizable(false)
-        .shadow(false)
-        .skip_taskbar(false)
-        .devtools(false)
-        .background_color(tauri::window::Color(4, 13, 22, 255))
-        .build()?;
     let owner = win.hwnd()?.0 as HWND;
-    PANEL.set(win).map_err(|_| "Panel already exists")?;
     unsafe {
         let handle = GetModuleHandleW(null_mut());
-        let class = w!("SCFlightCompanionTouch");
-        let wc = WNDCLASSW {
-            lpfnWndProc: Some(input),
-            hInstance: handle,
-            lpszClassName: class,
-            // The input window must not automatically replace the game's cursor.
-            hCursor: null_mut(),
-            hbrBackground: GetStockObject(BLACK_BRUSH).cast(),
-            ..zeroed()
-        };
-        if RegisterClassW(&wc) == 0 {
-            return Err(std::io::Error::last_os_error().into());
-        }
         let style = GetWindowLongPtrW(owner, GWL_EXSTYLE);
         SetWindowLongPtrW(
             owner,
@@ -480,7 +646,7 @@ pub fn create(app: &tauri::App, autostart: bool) -> Result<(), Box<dyn std::erro
         );
         let surface = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            class,
+            w!("SCFlightCompanionInput"),
             TOUCH_TITLE,
             WS_POPUP,
             left,
@@ -505,11 +671,8 @@ pub fn create(app: &tauri::App, autostart: bool) -> Result<(), Box<dyn std::erro
         {
             return Err(std::io::Error::last_os_error().into());
         }
-        let _ = SURFACE.set(surface as usize);
-        let registered = tray(surface, NIM_ADD, 0);
-        present(surface, !minimized || !registered);
+        Ok(surface as usize)
     }
-    Ok(())
 }
 #[tauri::command]
 pub async fn settings(
@@ -559,6 +722,34 @@ async fn open_settings(
 mod tests {
     use super::*;
     use windows_sys::Win32::UI::Input::{IMDT_MOUSE, IMDT_UNAVAILABLE};
+
+    #[test]
+    fn duplicate_wakes_and_hides_are_coalesced_while_opening() {
+        PHASE.set(Phase::Opening);
+        for requested in [true, true, false, true, false] {
+            transition(PRESENT, requested as usize);
+            assert_eq!(PHASE.get(), Phase::Opening);
+            assert_eq!(WANTED.get(), requested);
+        }
+        // The build completed after a hide. No surface should be attached.
+        transition(BUILT, 1);
+        assert_eq!(PHASE.get(), Phase::Sleeping);
+        assert!(!ready());
+    }
+
+    #[test]
+    fn wait_for_destruction_before_reusing_the_main_window_label() {
+        PHASE.set(Phase::Closing);
+        transition(PRESENT, 1);
+        assert_eq!(PHASE.get(), Phase::Closing);
+        assert!(WANTED.get());
+        transition(PRESENT, 0);
+        transition(RELEASED, 0);
+        assert_eq!(PHASE.get(), Phase::Sleeping);
+        assert!(!WANTED.get());
+        transition(PRESENT, 0);
+        assert_eq!(PHASE.get(), Phase::Sleeping);
+    }
 
     #[test]
     fn cursor_protection_requires_a_separate_confined_mouse_area() {

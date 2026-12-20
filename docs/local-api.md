@@ -4,6 +4,8 @@
 
 The companion installs a PowerShell client. Run it while the application is open to navigate, inspect telemetry and query available actions without moving the mouse or switching foreground windows.
 
+When the companion is in the system tray, **show** wakes the dashboard and waits for it to load. Status and telemetry queries keep it asleep. Open the dashboard before sending input or game actions.
+
 ## Read and navigate
 
 ```powershell

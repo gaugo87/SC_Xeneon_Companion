@@ -136,6 +136,19 @@ fn main() {
             tauri::async_runtime::spawn(live::monitor());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Desktop startup failed");
+        .build(tauri::generate_context!())
+        .expect("Desktop startup failed")
+        .run(|_, event| match event {
+            // Closing the last webview returns to the native tray. Explicit
+            // quits (including Setup's shutdown request) carry an exit code.
+            tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } => api.prevent_exit(),
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } if label == "main" => panel::destroyed(),
+            _ => {}
+        });
 }
