@@ -137,11 +137,13 @@ Tap **Near me** to see minerals near your current location. If only the system i
 
 ### Automatic rock scans
 
-Turn on **Automatic rock scan** in **Advanced settings → Notifications** and [frame the signature number](docs/dashboard.md#set-up-automatic-rock-scans). In a mining ship, you can stay in normal flight. Windows reads the selected area locally while Star Citizen is in front. The companion discards each frame after reading it.
+See the likely ore **directly over Star Citizen** while flying a mining ship. In **Advanced settings → Notifications**, turn on **Automatic rock scan**, [frame the signature number](docs/dashboard.md#set-up-automatic-rock-scans) and enable **Detach alerts**. Drag the sample to position the overlay.
 
-<img src="docs/images/mining-scan-bexalite.png" width="420" alt="Mining alert showing Bexalite ×2, RS 7200 and the possible secondary ores Borase and Gold">
+[![Star Citizen cockpit with the companion’s Bexalite ×3 overlay above the 10,800 radar signature, listing Borase and Gold](docs/images/mining-scan-overlay.jpg)](docs/images/mining-scan-overlay.jpg)
 
-Near Levski, **RS 7200** suggests two rocks with Bexalite as the main ore. **Borase** and **Gold** may also be present. Scan up close in game to confirm the composition.
+Here, the purple **10,800** is the in-game radar signature. The overlay above it suggests **Bexalite ×3** with possible **Borase** and **Gold**. Scan up close to confirm the composition.
+
+The alert stays visible while you aim, even in normal flight. Windows reads the selected area locally while Star Citizen is in front. The companion discards each frame after reading it.
 
 ### Notifications
 

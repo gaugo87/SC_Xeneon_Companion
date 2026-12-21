@@ -142,9 +142,17 @@ Windows reads only the framed area during automatic scans. The companion needs l
 
 #### Read a scan alert
 
+By default, the result appears on the dashboard. To see it **over Star Citizen**, enable **Detach alerts** in **Advanced settings → Notifications** and drag the sample to a clear spot above the reticle. The overlay stays visible while you aim and lets clicks pass through to the game.
+
+[![In-game view with the companion’s Bexalite ×3 overlay above the purple 10,800 radar signature](images/mining-scan-overlay.jpg)](images/mining-scan-overlay.jpg)
+
+In the cockpit above, **10,800** is three times the Bexalite signature of **3,600**. The companion shows **Bexalite ×3** above the in-game number. Select the image to see the overlay at full size.
+
+Here is a second example at **RS 7200**, which suggests two rocks.
+
 <img src="images/mining-scan-bexalite.png" width="420" alt="Rock scan notification showing Bexalite ×2 above RS 7200, with Borase and Gold on the last line">
 
-Near Levski, **RS 7200** matches twice the Bexalite signature of 3600. The purple line shows the likely primary ore and estimated rock count. The last line lists other ores the rocks could contain, here **Borase** and **Gold**. It disappears when the catalogue lists no secondary ores. Scan up close in game to confirm composition, quality and fracture difficulty.
+The purple line shows the likely primary ore and estimated rock count. The last line lists other ores the rocks could contain, here **Borase** and **Gold**. It disappears when the catalogue lists no secondary ores. Scan up close in game to confirm composition, quality and fracture difficulty.
 
 The alert appears once while the signature stays in view. Two matching contrast readings can trigger it immediately. A single reading needs confirmation on the next frame. Conflicting digits, unknown signatures and ambiguous matches stay silent.
 
