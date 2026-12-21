@@ -13,6 +13,8 @@ const stock={key:"DRAK_Corsair",name:"Drake Corsair",role:"Expedition",scu:72,
 window.lookupCount=0;
 const fallback=__TAURI__.core.invoke;
 __TAURI__.core.invoke=async(method,args)=>{
+  if(method==="model"&&args.className===stock.key)
+    return {name:stock.name,build:"1",image:"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="451"/>')};
   if(method==="ship_stats"){
     lookupCount++;
     return {ships:[stock,{...stock,key:"DRAK_Clipper_GS",name:"Drake Clipper",em:23743,ir:4529,csZ:24000},
@@ -56,6 +58,17 @@ def main():
         expect(page.locator(".sgShip")).to_have_count(1)
         tap(".sgShip")
         expect(page.locator(".sgHeader strong")).to_have_text("Drake Corsair")
+        expect(page.locator(".sgVisual")).to_have_text("")
+        projection = page.locator(".sgVisual img")
+        expect(projection).to_be_visible()
+        # The edge fade belongs to the projection, even in the wider pane.
+        for _ in range(2):
+            page.wait_for_function("""() => {
+                const img = document.querySelector('.sgVisual img')
+                return img.naturalHeight && Math.abs(img.width - img.height * img.naturalWidth / img.naturalHeight) < 1
+            }""", timeout=2500)
+            tap("#growPanel")
+        expect(page.locator(".sgStock.sgLoadout small")).to_have_text("Stock guns")
         expect(page.locator(".sgValues strong")).to_have_text(["15,000","91,000","120,000"])
         expect(page.locator(".sgSig")).to_contain_text("EM — · IR — · CS Z —")
         expect(card).to_have_count(0)
@@ -67,6 +80,16 @@ def main():
         tap(".sgHeader button:first-child")
         page.evaluate("setGuns('S5','S5','S5','S5')")
         expect(card.locator(".above")).to_contain_text("+84.62")
+        expect(card.locator(".sgCaption")).to_have_text("Deflection check")
+        expect(card.locator(".sgCaption svg")).to_have_count(0)
+        assert page.evaluate("""() => {
+            const title = el => {
+                const s = getComputedStyle(el)
+                return [s.fontSize, s.fontWeight, s.letterSpacing, s.color].join('/')
+            }
+            const headers = [...document.querySelectorAll('#ships .sgStock small, #ships .sgRight .sgCaption')]
+            return headers.length === 3 && new Set(headers.map(title)).size === 1
+        }""")
         def clears_marker():
             return card.locator(".sgScale").evaluate("""e =>
                 e.querySelector('i').getBoundingClientRect().right >

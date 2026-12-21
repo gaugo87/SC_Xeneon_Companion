@@ -215,7 +215,7 @@ namespace ShipGuide {
     const visual=element("div","sgVisual"),img=element("img","")
     img.alt=t.name;img.hidden=!picture
     if(picture)img.src=picture
-    visual.append(img,element("small","",tr("Stock")))
+    visual.append(img)
     const values=element("div","sgValues")
     values.append(metric("Vital HP",fmt(total(t,true))),metric("Hull HP",fmt(total(t,false))),metric("Shield HP",fmt(t.shields)))
     const armor=element("div","sgArmor")
@@ -237,11 +237,7 @@ namespace ShipGuide {
     el.append(specs)
     const lower=element("div","sgLower"),col=element("div","sgLeft"),right=element("div","sgRight")
     col.append(flight,sig,stock)
-    const caption=element("div","sgCaption",tr("Deflection check"))
-    const glyph=element("i","")
-    glyph.innerHTML=svg("M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z M6 13l6-5 5 5m-6 0 1-5 5 1")
-    caption.prepend(glyph)
-    right.append(caption)
+    right.append(element("div","sgCaption",tr("Deflection check")))
     lower.append(col);if(rows.length)lower.append(right);else lower.classList.add('sgSolo');el.append(lower)
     if(rows.length){
       right.append(PanelScroll.list("Weapons",t.key+"/"+seat,element("div","sgRows"),rows,r=>{

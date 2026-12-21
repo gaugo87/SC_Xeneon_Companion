@@ -8,7 +8,7 @@ Set Windows to **Extend these displays**. The companion fills the first secondar
 
 [**Download the Windows x64 installer**](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) · [Installation](docs/installation.md) · [Dashboard guide](docs/dashboard.md) · [Voice assistant](docs/assistant.md) · [Local API](docs/local-api.md) · [Build and test](docs/development.md)
 
-[Controls](#right-hand-controls) · [Contracts and Journal](#during-quantum-travel) · [Mining](#mining-and-radar-signatures) · [UEX](#uex-market-tools) · [Voice](#voice-control-from-the-red-button)
+[Controls](#right-hand-controls) · [Ships](#ships-and-armor-deflection) · [Contracts and Journal](#during-quantum-travel) · [Mining](#mining-and-radar-signatures) · [UEX](#uex-market-tools) · [Voice](#voice-control-from-the-red-button)
 
 ![Journal, equipped outfit, vital signs and personal controls on the XENEON EDGE](docs/images/on-foot-journal.png)
 
@@ -71,11 +71,11 @@ Away from stations and armistice zones, the standard flight layout puts power, e
 
 ### Ships and armor deflection
 
-Select a model in [Ships](docs/dashboard.md#ships) to see its stock hull, shields, cargo capacity, handling and weapons. The centre panel still shows the vehicle you are flying.
+Open [Ships](docs/dashboard.md#ships) and choose a model to inspect its hull, shields, handling, cargo capacity and stock guns. The centre panel still shows the vehicle you are flying.
 
-**Deflection check** compares each projectile from your current seat’s guns with the selected model’s intact armor. Here, physical damage per shot falls below the gold threshold marker. The comparison excludes shields, range and weak points.
+At an armed seat, [Deflection check](docs/dashboard.md#deflection-check) compares your weapons against the selected ship’s intact armor. Here, each Gatling round deals **149.7** physical damage, below the Paladin’s **228** threshold.
 
-![Ships tab with stock specifications and a projectile below the physical deflection threshold](docs/images/ships-deflection.png)
+![Anvil Paladin in Ships with the Relentless L-21 Gatling result marked Deflected](docs/images/ships-deflection.png)
 
 ### Seven shortcuts per mode
 

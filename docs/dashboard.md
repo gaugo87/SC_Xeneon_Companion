@@ -186,13 +186,35 @@ Search for an item by name, filter by system and compare shops. For components, 
 
 ## Ships
 
-Select **Ships** and search for a model. The projection, hull parts and factory loadout come from the selected channel’s local catalogue. **Hull HP** adds up all listed parts, including **Vital HP**. Open **Parts** to see which individual sections can trigger destruction. Open **Stock guns** to see the full list across mounts. Stock shield capacity sums the installed generators. Flight figures include NAV, SCM, forward boost and rotation rates.
+Open **Ships**, search for a model and tap its name. The projection and factory specifications come from the selected channel’s local catalogue. You can inspect any model while the centre panel continues to show your own vehicle.
 
-**Signatures · SCM** compares factory loadouts under the same reference conditions. **≈** marks an estimate. **EM** uses the online emissions of each installed power plant, gun and cooler at nominal output, shields at 75%, two power segments per radar and one per life support generator, respecting each component’s minimum. The quantum drive is off. **IR** assumes a fixed cooling load of 28/68 (about 41%) across the stock coolers. This is a comparison profile, so the actual power allocation, heat and emissions in flight can differ. **CS Z** is the Z-axis radar cross section recorded in the game files. A dash means the catalogue lacks the necessary data. Rebuild an older catalogue to populate the new fields.
+On foot, the flight figures, cargo capacity, signatures and stock weapons span the full width of the panel.
 
-**Deflection check** appears when the current seat reports weapons. This includes ground vehicles that report seat weapons without a vehicle data block. The cyan bar shows damage per projectile. The gold marker shows the selected model’s energy or physical threshold with intact armor. A positive margin means that one projectile exceeds the threshold if it reaches the armor. Shields, falloff, damaged armor and weak points can change the outcome. The target is selected manually. Its current condition is unknown.
+![Anvil Paladin on foot with flight figures, radar signatures and stock guns across the full panel](images/ships-on-foot.png)
 
-![Selected stock ship on the left with a negative deflection margin for the current weapon and the active ship in the centre](images/ships-deflection.png)
+- Tap **Parts** to see which sections can trigger destruction. **Hull HP** already includes **Vital HP**.
+- **Shield HP** combines the capacity of the stock shield generators.
+- Tap **Stock guns** to see the selected model’s factory weapons across all mounts.
+
+### Deflection check
+
+When your current seat reports weapons, **Deflection check** appears on the right. It uses the guns at your seat, even in a ground vehicle that reports weapons without full vehicle data. The ship you selected in **Ships** supplies the armor thresholds.
+
+The cyan bar shows damage from **one projectile**. The gold marker shows the energy or physical threshold at 100% armor. In this example, a Relentless L-21 Gatling round deals **149.7** physical damage against the Paladin’s **228** threshold. The margin is **−78.3**, so the result is **Deflected**.
+
+![Paladin deflection check with the cyan damage bar ending 78.3 points below the gold threshold marker](images/ships-deflection.png)
+
+A positive margin means the projectile exceeds the threshold. The companion cannot see the target’s current condition. Shields, range, damaged armor and weak points can change the outcome in game.
+
+### Signatures · SCM
+
+The panel compares factory loadouts under the same reference conditions. **≈** marks an estimate. Actual power allocation, heat and emissions can differ in flight.
+
+- **EM** uses nominal emissions from online power plants, guns and coolers. Shields run at 75%, each radar gets two power segments and each life support generator gets one, subject to component minimums. The quantum drive is off.
+- **IR** assumes a fixed cooling load of 28/68 (about 41%) across the stock coolers.
+- **CS Z** is the Z-axis radar cross section recorded in the game files.
+
+A dash means the catalogue lacks the necessary data. If you have an older catalogue, rebuild it to populate the new fields.
 
 ## Right-hand controls
 
