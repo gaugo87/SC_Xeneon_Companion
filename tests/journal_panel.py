@@ -42,6 +42,8 @@ add(2.1,"","wallet","",past,1500);
 add(3,"","blueprint","Test Drive",past);
 add(6,"q","accepted","Another",past);
 add(7,"q","completed","",past);
+add(12,"","refinery","Levski",past);rows.at(-1).order_count=1;
+add(13,"","refinery","ARC-L1");rows.at(-1).order_count=3;
 __TAURI__.core.invoke=async(method,args)=>{
   if(method==="mission_info"&&args.id==="waves")return {
     brief:"Operation at <EM4>~mission(location|Address)</EM4>.",
@@ -85,6 +87,18 @@ def main():
         expect(page.locator("header")).to_contain_text("SC XENEON COMPANION")
         expect(page.locator("#journal")).to_be_visible()
         expect(page.locator("#journal")).to_contain_text("Embuscade Demo ship")
+        tap("Event type")
+        tap("Refining completed")
+        expect(page.locator(".jrRow.refinery")).to_have_count(2)
+        expect(page.locator(".jrRow.refinery").first).to_contain_text("3 Refinery orders completed")
+        expect(page.locator(".jrRow.refinery").last).to_contain_text("Levski")
+        tap("Filter by date")
+        tap("03 Jan 2026")
+        expect(page.locator(".jrRow")).to_have_count(1)
+        tap("Filter by date")
+        tap("All dates")
+        tap("Event type")
+        tap("All events")
         assert page.locator(".jrFilters button").evaluate_all("""buttons=>buttons.length===3 &&
             buttons.every(b=>!b.classList.contains('navLink') && getComputedStyle(b).clipPath!=='none')""")
         expect(page.locator("#tabStrip button")).to_have_text(["Journal","Contracts","Blueprints","Mining","UEX","Ships"])

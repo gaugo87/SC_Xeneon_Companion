@@ -17,6 +17,26 @@ from build import SRC, app_dir, discover, info, installations
 from pilot import PARTS, POSE_VERSION, triangles
 from pose import relaxed_pose
 
+HEAD_VERSION = 1
+
+
+def skin_paths(fields, head=False):
+    """Keep the normal uncovered variant for the same rig as the suit."""
+    wearables, face = set(), []
+    for key, value in fields:
+        if not isinstance(value, str) or not key.endswith(".path") or not value.lower().endswith(".skin"):
+            continue
+        path = "data/" + value.lower().replace(chr(92), "/") + "m"
+        if not head and "/male_v7/" in path:
+            wearables.add(path)
+        elif head and (("/heads/shared/" in path and "/male/" in path)
+                       or "/heads/male/pu/protos_human_male_face_t1_pu/" in path):
+            face.append((key.count(".SubGeometry["), path))
+    if face:
+        depth = min(d for d, _ in face)
+        return {path for d, path in face if d == depth}
+    return wearables
+
 
 def generate(root, channel, force=False):
     catalog = app_dir() / "catalogs" / channel
@@ -34,7 +54,8 @@ def generate(root, channel, force=False):
     install = str((root / channel).resolve())
     if not force and index.exists():
         previous = json.loads(index.read_bytes())
-        if previous.get("version") == POSE_VERSION and previous.get("install") == install:
+        if (previous.get("version") == POSE_VERSION and previous.get("install") == install
+                and previous.get("head_version") == HEAD_VERSION):
             print(channel, "outfit catalogue current")
             return
     os.environ.update(SC_ROOT=str(root), SC=channel)
@@ -47,11 +68,13 @@ def generate(root, channel, force=False):
             pak.prepare(channel)
             import db
             with sqlite3.connect((folder / "catalog.sqlite").as_uri()+"?mode=ro", uri=True) as conn:
-                records = [r[0] for r in conn.execute(
-                    "SELECT record FROM items WHERE item_type GLOB 'Char_Armor_*' "
-                    "OR item_type GLOB 'Char_Clothing_*' OR item_type GLOB 'Char_Accessory_*'")]
+                records = list(conn.execute(
+                    "SELECT record,item_type FROM items WHERE item_type GLOB 'Char_Armor_*' "
+                    "OR item_type GLOB 'Char_Clothing_*' OR item_type GLOB 'Char_Accessory_*' "
+                    "OR item_type IN ('Char_Head','Char_Head_Hair','Char_Head_Beard','Char_Head_Eyes',"
+                    "'Char_Head_Eyelash','Char_Head_Eyebrow')"))
             entries = {p.lower(): v for p,v in pak.entries(channel, re.compile(
-                r'(?i)^data/objects/characters/human/male_v7/.*\.skinm?\t'))}
+                r'(?i)^data/objects/characters/human/(?:male_v7|heads/(?:male|shared))/.*\.skinm?\t'))}
             reference = next(path for path in entries if path.endswith("/" + PARTS[0][:-1]))
             pose = relaxed_pose(pak.extract(channel, entries[reference]))
             # One standard rig, shared by every colour variant. Only explicit
@@ -59,12 +82,11 @@ def generate(root, channel, force=False):
             resolved = {}
             missing = set()
             classes = {}
-            for record in records:
+            for record, item_type in records:
                 if record not in db.rec:
                     continue
-                names = {("data/"+val.lower().replace(chr(92),"/")+"m")
-                         for key,val in db.walk(db.get(record),"") if isinstance(val,str)
-                         and val.lower().endswith(".skin") and key.endswith(".path")}
+                head = item_type.startswith("Char_Head") or record == "EntityClassDefinition.Head_Teeth"
+                names = skin_paths(db.walk(db.get(record)), head=head)
                 ids = []
                 for name in sorted(names & entries.keys()):
                     if name in missing:
@@ -90,7 +112,8 @@ def generate(root, channel, force=False):
                     classes[record.split(".",1)[1].lower()] = ids
             if info(root,channel) != src:
                 raise ValueError("Game changed during extraction")
-            blob = dict(version=POSE_VERSION,build=src["build"],install=install,classes=classes)
+            blob = dict(version=POSE_VERSION,head_version=HEAD_VERSION,
+                        build=src["build"],install=install,classes=classes)
             temp = Path(tmp) / "index.json"
             temp.write_text(json.dumps(blob,ensure_ascii=False),encoding="utf-8")
             os.replace(temp,index)

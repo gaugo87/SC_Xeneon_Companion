@@ -18,10 +18,12 @@ The background reader opens `Game.log` and available `logbackups/Game*.log` file
 
 | Source | What can be recovered |
 | --- | --- |
-| Game log and backups | Contract acceptances, completions, failures, abandonments, mission markers, objectives and received blueprints. |
+| Game log and backups | Contract acceptances, completions, failures, abandonments, mission markers, objectives, received blueprints and refinery completion notices. |
 | Current game log | Detected outfit attachments, recent injuries and healing, respawns and the last usable location hint from an inventory request. |
 | Live telemetry | Current player and vehicle state, observed location changes and wallet deltas while connected. |
 | Local catalogue | Definitions, recipes, possible mission rewards and default blueprints. |
+
+Choose **Refining completed** under **Event type** to see the local time and station for each completion notice. A grouped notice also shows the number of orders. The game notification does not identify individual lots. The **Completed** shortcut still lists successful contracts only.
 
 Tap a contract row marked with a chevron to open its details. Tap a linked blueprint receipt to open the matching recipe. If the name has no unique match, check the search results in **Blueprints**.
 
@@ -101,15 +103,62 @@ Tap a material marked with a chevron to open a matching **Mining** search. This 
 Mining searches work offline. In game the companion checks the channel and build before reading the catalogue. Refresh the relevant catalogue if they differ. The gear provides connection settings, catalogue selection in demo mode and reconnection.
 
 1. Tap **Ore name or RS** to enter a partial mineral name or numeric radar signature. Select a suggestion or **Show matches**. Filter by ship, ground or hand mining. Scroll with a finger, scrollbar or mouse wheel.
-2. Select a mineral to see signatures and possible sites. Tap the mineral name to switch. Select a signature to filter sites, then **Find site** to search by name. Tap the signature again to clear it.
+2. Select a mineral to see signatures and possible sites. Tap the mineral name to switch. Tap anywhere on a signature row to select all its rock counts. Select more rows to combine their sites. Each site appears once. Tap a selected row again to remove it. Clearing the last selection shows all sites in the current area or system. **Find site** searches within these results.
 3. Choose an area to see the associated minerals. **All areas** removes the geographic filter.
-4. **Near me** uses the most precise recognised location in the player hierarchy. A unique match in the current system filters the list. If only the system is known, the companion offers matching areas. The selected area stays fixed until you change it or tap **Near me** again.
+4. **Near me** uses the most precise recognised location in the player hierarchy. The companion saves the last unambiguous mining area locally for each game channel. If telemetry only identifies the system, **Near me** reuses the saved area within that system and marks it **Last known area**. Otherwise it offers an area picker. The selected area stays fixed until you change it or tap **Near me** again. Manual selections never overwrite the location reported by the game.
+5. **Near me** lists primary minerals first (violet), then substantial secondary amounts (light blue), then small amounts (grey). Each mineral is ranked by its best matching local signature, with names in alphabetical order within each group. The colour reflects the expected share per rock and stays the same across group sizes. **Primary only** keeps signatures where the mineral is the main constituent.
 
-A logged inventory location can provide a hint. A quantum destination followed by cooldown can also suggest a search location. Neither establishes that the player is still there. Cluster signatures describe possible group sizes from the catalogue. Verify the actual deposits in game.
+A logged inventory location can provide a hint. A quantum destination followed by cooldown can also suggest a search location. Neither establishes that the player is still there. A dotted underline marks intermediate ship signature multiples inferred from the base value up to the largest listed group. A question mark marks those estimates in scan alerts. Verify the actual deposits in game.
+
+### Notifications
+
+Choose **Advanced settings → Notifications**. Each switch saves immediately.
+
+![Notification choices for rock scans, refinery completions, wallet changes and important errors, with the position control for detached alerts](images/notifications.png)
+
+| Switch | What appears | Default |
+| --- | --- | --- |
+| Automatic rock scan | Primary ore, rock count, radar signature and possible secondary ores while you aim at a rock. Turning it off stops automatic reading. | Off |
+| Refining completed | Station and, for a grouped notice, the number of completed orders reported in the game log. | On |
+| Gains | A signed amount for each observed increase or decrease in aUEC. The first balance after connecting sets the baseline. | Off |
+| Important errors | Telemetry and rock scanner problems. | Off |
+
+Notifications normally appear on the dashboard. Turn on **Detach alerts** and drag the sample to position the overlay over the game. Clicks pass through to the game. Turn it off to return to the dashboard.
+
+The current rock takes priority for as long as its signature remains in view. Brief recognition gaps are tolerated. If a scan interrupts another alert, that alert returns first when you look away. Other notifications follow in the order received.
+
+Refinery notifications work without OCR. The game log identifies the station but does not identify the individual lots. Use **Journal → Event type → Refining completed** to review them even if the notification switch is off.
+
+#### Set up automatic rock scans
+
+1. Open **Advanced settings → Notifications**, turn on **Automatic rock scan** and select **Scan area**.
+2. With a distant signature visible, tap **Preview in 4 s** and switch back to Star Citizen before the countdown ends.
+3. In the preview, drag the frame over the number above the reticle. Resize it from the lower right corner. Include all the digits and leave the icon outside the frame where possible. Any HUD colour works.
+4. Release the frame to save it for this resolution. Close settings and return to the game. Normal flight works even with another dashboard tab open.
+
+![Rock signature settings with the four-second preview and reset buttons](images/mining-scan-settings.png)
+
+Windows reads only the framed area during automatic scans. The companion needs live telemetry, a ship the catalogue recognises as a mining ship and Star Citizen in the foreground. Scanning pauses on foot, in other vehicles, in menus and when you switch away from the game. The companion saves the frame coordinates locally and discards the preview and automatic scan images.
+
+#### Read a scan alert
+
+<img src="images/mining-scan-bexalite.png" width="420" alt="Rock scan notification showing Bexalite ×2 above RS 7200, with Borase and Gold on the last line">
+
+Near Levski, **RS 7200** matches twice the Bexalite signature of 3600. The purple line shows the likely primary ore and estimated rock count. The last line lists other ores the rocks could contain, here **Borase** and **Gold**. It disappears when the catalogue lists no secondary ores. Scan up close in game to confirm composition, quality and fracture difficulty.
+
+The alert appears once while the signature stays in view. Two matching contrast readings can trigger it immediately. A single reading needs confirmation on the next frame. Conflicting digits, unknown signatures and ambiguous matches stay silent.
+
+If a known signature stays silent, check that **Automatic rock scan** is on and preview the frame again at the current resolution. Keep the digits inside the frame and the icon outside. Turn on **Important errors** to see whether Windows OCR is unavailable. You can always type the number into **Ore name or RS**.
 
 ## UEX
 
-**Prices**, **Routes** and **Equipment** query the [free public UEX Corp API](https://uexcorp.space/api/documentation/) on demand. Filtering and profit calculations run locally. The three views share a cache and a rate limit stored in your Windows profile. Requests are spaced at least 1.05 seconds apart, with any longer retry delay requested by UEX respected. Messages distinguish local limits, server limits and network errors.
+**Prices**, **Routes**, **Equipment** and **Refineries** query the [free public UEX Corp API](https://uexcorp.space/api/documentation/) on demand. Filtering and profit calculations run locally. The four views share a cache and a rate limit stored in your Windows profile. Requests are spaced at least 1.05 seconds apart, with any longer retry delay requested by UEX respected. Messages distinguish local limits, server limits and network errors.
+
+### Refineries
+
+On the current mineral in Mining, **UEX · Prices** opens the sale locations. **UEX · Refineries** ranks stations for that mineral by reported yield bonus. A dash means the bonus is unknown. The ranking excludes travel, processing fees and waiting time. Select **← Mining** to return to the same mineral.
+
+![Aluminum yield bonuses and the age of each UEX report](images/uex-refineries.png)
 
 ### Prices
 
@@ -120,6 +169,8 @@ Use one field to search by resource, city, station or terminal. The system filte
 A green clock means the report is less than 24 hours old. Yellow means 24 hours to under five days, red means at least five days and a dash indicates unknown age.
 
 ### Routes
+
+The departure field uses the last precise location reported by LIVE. A unique matching terminal is selected automatically. If several match, choose one from the top of the list. A manual selection takes priority until you choose **Last known area** in the departure list.
 
 Use a selected ship's nominal capacity or enter the space actually available. A departure point and free capacity are enough. Leaving the destination empty includes every destination. Omitting the budget removes the spending limit. You can also choose **Unlimited** on the keypad.
 
@@ -237,7 +288,13 @@ The companion keeps the last successfully rendered outfit in memory while loadin
 
 The outfit reader uses persistent `AttachmentReceived` events from the current `Game.log` for the active installation and build. It checks roughly every five seconds on foot and every 30 seconds in the demo. In live play it uses the character identified by telemetry. The demo ignores logs containing multiple players. This view does not read rotated logs.
 
-**Last logged** shows the UTC time of the last recorded outfit piece. Some removals and changes can be missing. **Partial outfit** means a known piece lacks usable geometry. Without a usable helmet or undersuit the reference model appears without a timestamp. Demo vitals and wallet readings remain simulated even if the image is based on a real log.
+![A helmetless pilot with short hair and a beard in the companion hologram](images/player-without-helmet.png)
+
+*Take off your helmet and you might recognise your haircut and beard in the hologram.*
+
+**Last logged** shows the UTC time of the last recorded outfit piece. The hologram uses the base head without custom facial adjustments. Refresh an older outfit catalogue to add head meshes.
+
+Some removals and changes can be missing. **Partial outfit** means a known piece lacks usable geometry. The reference model appears without a timestamp if the undersuit or required head or helmet mesh is unavailable. Demo vitals and wallet readings remain simulated even if the image is based on a real log.
 
 The active generation's `outfits` cache stores compressed meshes and an index containing the local installation path. The renderer uses a standard male body in monochrome, without custom body shape, colours or weapons. `pose.py` uses joints and mesh weights for a static pose with lowered arms and slightly bent elbows. Rigid items can overlap. The app keeps the index and meshes in AppData and does not persist the player's name or outfit composition.
 
@@ -246,7 +303,8 @@ The active generation's `outfits` cache stores compressed meshes and an index co
 | Instrument | How to read it |
 | --- | --- |
 | Quantum travel | During an active jump the dashboard shows the destination, animated motion and the SDK's `eta_seconds`. A dash means no ETA. Rotation does not represent trip completion. |
-| Missile warning | The separate banner reads **Missile incoming** for a flashing major missile warning. Other missile warnings read **Missile alert**. The radar indicator alone cannot confirm an incoming missile. |
+| Missile warning | A red glow pulses around your ship and takes priority over the radar animation. The banner reads **Missile incoming** for a flashing major missile warning. Other missile warnings read **Missile alert**. |
+| Radar alert | Two amber waves and a label appear for 1.5 seconds when the signal starts. The small indicator remains while the warning is active. The waves carry no direction or target information. |
 | System alerts | Orange indicates a minor alert and red a major one. Power, weapons, thrusters, shields, cooling and quantum alerts identify affected systems. The radar alert can indicate a lock. Target, direction, exact fault and part-level damage may be unknown. |
 | CrimeStat | A check represents zero, with a number and five progress marks for levels one through five. The companion draws the badge using its own artwork. Without a reading, the badge disappears. |
 | Injuries | Markers show approximate body regions. T1 is severe, T2 moderate and T3 minor. Detection relies on English injury notices, treatment and respawn events in the current log. Missing or translated notices can leave gaps. |

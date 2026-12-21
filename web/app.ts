@@ -14,6 +14,7 @@
 /// <reference path="maintenance.ts" />
 /// <reference path="shortcuts.ts" />
 /// <reference path="mining.ts" />
+/// <reference path="scanner.ts" />
 /// <reference path="crafting.ts" />
 /// <reference path="blueprints.ts" />
 /// <reference path="ships.ts" />
@@ -552,6 +553,8 @@ function render(){
   }
   set("status",(v.channel||off?c+"  /  ":"")+status)
   Mining.update(v,c,build)
+  Notifications.tick(v,c)
+  Market.trackPlace(v)
   Market.track(!off&&!!v.frame&&v.channel==="LIVE"&&v.role==="Pilot"?current:"",v.builds[0])
   Blueprints.update(v,c,build)
   ShipGuide.update(v,c,build,matched&&!off&&!onFoot)
@@ -767,10 +770,11 @@ async function settings(){
     control.onclick=()=>void change(state===undefined?null:!state)
     void change(null)
   }
+  Notifications.settings()
   Locale.bind(root)
   const lang=get("language") as HTMLSelectElement
   function displayLanguage(code:Locale.Code){
-    Locale.apply(code);lang.value=code;Maintenance.paint()
+    Locale.apply(code);lang.value=code;Maintenance.paint();Notifications.language()
     document.title=tr("SC Xeneon Companion  /  Advanced settings")
     for(const node of document.querySelectorAll<HTMLButtonElement>(".pref[aria-checked]")){
       const value=node.querySelector("b")!

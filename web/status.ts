@@ -114,6 +114,7 @@ namespace FlightStatus {
   const grade=["","Severe","Moderate","Minor"]
   let last="", lastBody=""
   export function mount(){
+    get("image").insertAdjacentHTML("beforebegin",'<div id="shipPulse" aria-hidden="true"><i></i><i></i><b></b></div>')
     get("name").insertAdjacentHTML("afterend",'<div id="threat" hidden role="alert">'+
       svg("M12 2L1 22h22ZM12 8v7m0 2v2")+'<span></span></div><div id="law" hidden><span id="jurisdiction"></span><span id="crime" role="img" hidden></span></div>')
     get("image").insertAdjacentHTML("beforebegin",'<canvas id="qtWake" width="480" height="240" aria-hidden="true" hidden></canvas>')
@@ -128,10 +129,27 @@ namespace FlightStatus {
     return (s>=3600?Math.floor(s/3600)+":":"")+two(Math.floor(s/60)%60)+":"+two(s%60)
   }
   function warning(n?:number):n is number{return valid(n)&&n>=3&&n<=6}
+  let radarHigh=false,fade=0
+  function pulse(s?:Ship["signals"]){
+    const node=get("shipPulse"),missile=warning(s?.missile),radar=warning(s?.radar)
+    node.classList.toggle("incoming",missile)
+    if(missile||!s){
+      clearTimeout(fade);node.classList.remove("echo")
+    }else if(radar&&!radarHigh){
+      clearTimeout(fade)
+      node.classList.remove("echo")
+      void node.offsetWidth
+      node.classList.add("echo")
+      fade=window.setTimeout(()=>node.classList.remove("echo"),1500)
+    }
+    node.querySelector("b")!.textContent=tr("Radar alert")
+    radarHigh=radar
+  }
   function signals(s?:Ship["signals"]){
     const tag=Locale.language+JSON.stringify(s)
     if(last===tag)return
     last=tag
+    pulse(s)
     const threat=get("threat"),warningBox=get("warnings")
     const missile=s?.missile
     threat.hidden=!warning(missile)
@@ -147,11 +165,11 @@ namespace FlightStatus {
       const el=document.createElement("div")
       const col=key==="shields"||key==="radar"?0:key==="weapons"?1:counts[1]<=counts[0]?1:0
       el.dataset.signal=key
-      el.className="lamp"+(code>=5?" major":"")+(code===3||code===5?" flashing":"")
+      el.className="lamp"+(code>=5?" major":"")+(key!=="radar"&&(code===3||code===5)?" flashing":"")
       el.title=tr(key==="radar"?"Radar warning · possible lock":"System warning")+" · "+tr(label)
       el.setAttribute("aria-label",el.title)
       el.innerHTML=svg(icon)
-      el.append(tr(label))
+      if(key!=="radar")el.append(tr(label))
       el.style.gridColumn=String(col+1);el.style.gridRow=String(4-counts[col]++)
       warningBox.append(el)
     }

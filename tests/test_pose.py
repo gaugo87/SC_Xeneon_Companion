@@ -1,12 +1,34 @@
 """Synthetic palette checks for the static pilot stance."""
 import unittest
+import struct
 from unittest.mock import patch
 
 import numpy as np
 import pose
+from outfits import skin_paths
+from pilot import triangles
 
 
 class PoseTests(unittest.TestCase):
+    def test_head_skin_skips_covered_hair_and_other_rigs(self):
+        prefix = "Objects/Characters/Human/"
+        entries = [
+            ("main.path", prefix + "heads/shared/hair/male/m_hair.skin"),
+            ("main.SubGeometry[0].path", prefix + "heads/shared/hair/male/m_mask.skin"),
+            ("main.path", prefix + "heads/shared/hair/female/f_hair.skin"),
+            ("main.path", prefix + "male_v7/helmet.skin"),
+        ]
+        self.assertEqual(skin_paths(entries, head=True),
+                         {"data/objects/characters/human/heads/shared/hair/male/m_hair.skinm"})
+        self.assertEqual(skin_paths(entries), {"data/objects/characters/human/male_v7/helmet.skinm"})
+
+    def test_skin_directory_rejects_bad_offsets(self):
+        header = struct.pack("<4sIII", b"#ivo", 0x900, 2, 16)
+        for offset, end in [(32, 96), (48, 66), (48, 9999)]:
+            data = header + struct.pack("<IIQIIQ", 0xB8757777, 0x900, offset, 1, 0, end)
+            with self.assertRaises(ValueError):
+                triangles(data + bytes(180), b"", {})
+
     def test_blending_inherits_joints_and_keeps_body_fixed(self):
         points = np.ones((3, 3))
         joints = [("body", -1, None), ("arm", 0, None), ("sleeve", 1, None)]

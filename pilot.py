@@ -24,7 +24,21 @@ STREAMS = {
 def triangles(raw, skin, pose):
     if raw[:4] != b"#ivo":
         raise ValueError("Unsupported skin signature")
-    buf = memoryview(raw)[32:]
+    # Head files have other chunks following the mesh. Use the directory,
+    # not a fixed one-entry header or the entire morph data as vertex streams.
+    if len(raw) < 16:
+        raise ValueError("Invalid skin header")
+    n, directory = struct.unpack_from("<II", raw, 8)
+    if not 0 < n <= 256 or directory != 16 or directory + n * 16 > len(raw):
+        raise ValueError("Invalid mesh directory")
+    chunks = list(struct.iter_unpack("<IIQ", raw[16:16 + n * 16]))
+    offset = next((p for t, v, p in chunks if (t, v) == (0xB8757777, 0x900)), None)
+    if offset is None or not 16 + n * 16 <= offset < len(raw):
+        raise ValueError("Missing skin mesh")
+    end = min((p for _, _, p in chunks if p > offset), default=len(raw))
+    if end > len(raw) or end - offset < 72:
+        raise ValueError("Invalid skin mesh bounds")
+    buf = memoryview(raw)[offset:end]
     vertices, count, subsets = struct.unpack_from("<3I", buf, 8)
     box = np.frombuffer(buf, "<f4", 6, offset=48).reshape(2, 3).astype(float)
     start = 72 + 48 * subsets

@@ -1,9 +1,12 @@
-// Current location comes from the live hierarchy. A local log can suggest a past stop.
+// Only telemetry can update the saved area. A local log can suggest a past stop.
 // Its keys are ordinary panel buttons: no WebView focus and no game input.
 namespace Mining {
-  type Deposit={provider:string,mode:string,name:string,base:number,rocks:number,rs:number}
+  type Tier="primary"|"substantial"|"low"
+  type Deposit={provider:string,mode:string,name:string,base:number,rocks:number,rs:number,tier:Tier,estimated?:boolean}
+  const tiers:Record<Tier,string>={primary:"Primary ore",substantial:"Substantial",low:"Low content"}
+  const tierRank:Record<Tier,number>={primary:0,substantial:1,low:2}
   type Site={provider:string,record:string,name:string,system:string,relation:string}
-  type Index={build:string,deposits:Deposit[],sites:Site[]}
+  type Index={build:string,deposits:Deposit[],sites:Site[],miners?:string[]}
   type Area={name:string,system:string,links:Site[]}
   type Entry={name:string,mode:string,rows:Deposit[],hits:Deposit[]}
   type Loc={id?:string,display_name:string}
@@ -14,17 +17,65 @@ namespace Mining {
   const byName=(a:Area,b:Area)=>a.name.localeCompare(b.name,undefined,{numeric:true})
   const rsText=(n:number)=>String(n)
   let data:Index|undefined, areas:Area[]=[], key="",error="",request=0
-  let query="", mode="", area:Area|undefined, choosing=false, focusOre:Entry|undefined
+  let query="", mode="", area:Area|undefined, choosing=false, focusOre:Entry|undefined, primaryOnly=false
   // Permanent catalogue scope is separate from the temporary Near me picker.
   const systems=["Nyx","Pyro","Stanton"]
   let siteSystem=""
-  let searchSites:Area[]|undefined, filterRS=0, picker:"ore"|"place"|undefined, draft="", hint="", system=""
+  let searchSites:Area[]|undefined, picker:"ore"|"place"|undefined, draft="", hint="", system=""
+  const selectedBases=new Set<number>()
+  let exactRS=0
+  function clearRows(){
+    selectedBases.clear();exactRS=0
+  }
   type PlaceHint={name:string,system:string,observed:string,moved:boolean,site?:string|null}
   let localChannel:Channel="PTU",lookup=0,loggedSite:Area|undefined,loggedSystem=""
   function forgetStop(){
     lookup++;loggedSite=undefined;loggedSystem=""
   }
   let hierarchy:Loc[]=[],session=-1,travel=false,target="",lastJump=""
+  let liveArea:Area|undefined,lastArea:Area|undefined,liveSystem="",nearSelection=false
+  export function isMiner(ship:string){
+    return !!ship&&!!data?.miners?.some(m=>m.toLowerCase()===ship.toLowerCase())
+  }
+  export function lastLivePlace(){
+    return localChannel==="LIVE"&&(!liveSystem||liveSystem===lastArea?.system)?lastArea?.name:undefined
+  }
+  // Fill intermediate multiples in the local ship index only. Do not mix
+  // locations, invent a larger cluster or replace an explicit combination.
+  function completeSignatures(deposits:Deposit[]){
+    const groups=new Map<string,Map<number,Deposit>>()
+    for(const d of deposits){
+      if(d.mode!=="SpaceShip_Mineables"||!d.base||d.rocks>6)continue
+      const key=JSON.stringify([d.provider,d.name,d.base])
+      let family=groups.get(key)
+      if(!family){family=new Map();groups.set(key,family)}
+      family.set(d.rocks,d)
+    }
+    for(const family of groups.values()){
+      const first=family.get(1)
+      if(!first)continue
+      const max=Math.max(...family.keys())
+      for(let rocks=2;rocks<max;rocks++){
+        if(!family.has(rocks))deposits.push({...first,rocks,rs:Number((first.base*rocks).toFixed(4)),estimated:true})
+      }
+    }
+  }
+  export function identify(rs:number){
+    if(!data)return
+    const rows=data.deposits.filter(d=>d.mode==="SpaceShip_Mineables"&&d.rs===rs)
+    if(!rows.length)return
+    const local=liveArea??(lastArea?.system===liveSystem?lastArea:undefined)
+    const pools=local?.links??(liveSystem?data.sites.filter(s=>s.system===liveSystem):undefined)
+    const candidates=rows.filter(r=>!pools||pools.some(l=>l.provider===r.provider))
+    const main=candidates.filter(r=>r.tier==="primary")
+    const first=main[0]
+    if(!first||main.some(r=>r.rocks!==first.rocks||oreName(r.name)!==oreName(first.name)))return
+    const providers=new Set(main.map(r=>r.provider))
+    const name=oreName(first.name)
+    const other=candidates.filter(r=>r.base===first.base&&providers.has(r.provider)&&oreName(r.name)!==name)
+      .sort((a,b)=>tierRank[a.tier]-tierRank[b.tier]||a.name.localeCompare(b.name))
+    return {name,rocks:first.rocks,estimated:main.every(r=>r.estimated),others:[...new Set(other.map(r=>oreName(r.name)))]}
+  }
   const {element,btn,toggle}=LeftPanel
   export function hasMaterial(name:string){
     return !!data?.deposits.some(row=>clean(oreName(row.name))===clean(name))
@@ -61,7 +112,8 @@ namespace Mining {
   }
   export function currentSearch(){
     if(get("mine").hidden||!data||picker||choosing)return
-    return {view:"mining",mineral:focusOre?.name||query,system:siteSystem||area?.system||"All",rs:filterRS||undefined}
+    return {view:"mining",mineral:focusOre?.name||query,system:siteSystem||area?.system||"All",
+      rs:exactRS||undefined,rsBases:selectedBases.size?[...selectedBases]:undefined,primaryOnly}
   }
   function report(){
     const scope=currentSearch()
@@ -79,22 +131,30 @@ namespace Mining {
     const next=canonicalSystem(value),scope=currentSearch()
     if(next===undefined||!scope)return {shown:false}
     const unchanged=!area&&next===siteSystem
-    area=undefined;siteSystem=next
+    area=undefined;nearSelection=false;siteSystem=next
     // Rebuild from the complete index, including when leaving an empty system.
     if(focusOre){
       const old=focusOre
       focusOre=rowsByOre("").find(e=>e.mode===old.mode&&e.name===old.name)??{...old,rows:[],hits:[]}
+      const available=new Set(focusOre.rows.map(r=>r.base))
+      for(const base of selectedBases)if(!available.has(base))selectedBases.delete(base)
+      if(exactRS&&!focusOre.rows.some(r=>r.rs===exactRS))exactRS=0
     }
     PanelScroll.forget("Minerals","Mining sites")
     draw()
     return {...report(),unchanged}
   }
-  export async function navigate(value:string,requestedSystem=""){
+  export async function navigate(value:string,requestedSystem="",only?:boolean){
     await waitForCatalogue()
     const next=canonicalSystem(requestedSystem)
     if(next===undefined)return {shown:false}
-    if(requestedSystem&&currentSearch()&&(!value||clean(oreName(value))===clean(focusOre?.name||query)))return filterSystem(requestedSystem)
-    reset();query=oreName(value);siteSystem=next
+    if(currentSearch()&&only!==undefined&&!value&&!requestedSystem){
+      window.cancelPanelPress()
+      primaryOnly=only;focusOre=undefined;clearRows();draw()
+      return report()
+    }
+    if(only===undefined&&requestedSystem&&currentSearch()&&(!value||clean(oreName(value))===clean(focusOre?.name||query)))return filterSystem(requestedSystem)
+    reset();query=oreName(value);siteSystem=next;primaryOnly=only===true
     LeftPanel.show("mine")
     if(!value||!data)return report()
     const results=rowsByOre(query)
@@ -102,22 +162,52 @@ namespace Mining {
     if(entry)openOre(entry)
     return report()
   }
-  function reset(){
+  function reset(primary=false){
+    primaryOnly=primary;nearSelection=false
     forgetStop()
     PanelScroll.forget("Minerals","Mining sites","Areas","Ore choices","Ore suggestions")
     query="";mode="";area=undefined;choosing=false;focusOre=undefined;picker=undefined
-    filterRS=0;searchSites=undefined;hint="";system="";siteSystem=""
+    clearRows();searchSites=undefined;hint="";system="";siteSystem=""
+  }
+  function systemNode(loc:Loc,name:string){
+    const root=clean(name),id=clean(recordId(loc.id??"")),label=clean(loc.display_name??"")
+    return id===root+"solarsystem"||id===root+"star"||label===root||label===root+"system"
+  }
+  function uniqueSite(options:Area[]){
+    return options.length===1&&new Set(options[0].links.map(l=>l.record)).size===1?options[0]:undefined
+  }
+  function resolveArea(){
+    const local=areas.filter(a=>!liveSystem||liveSystem===a.system)
+    for(const loc of [...hierarchy].reverse()){
+      if(liveSystem&&systemNode(loc,liveSystem))continue
+      const id=recordId(loc.id??""),label=clean(loc.display_name??"")
+      const byId=id?local.filter(a=>a.links.some(s=>recordId(s.record)===id)):[]
+      const match=uniqueSite(byId.length?byId:local.filter(a=>label&&clean(a.name)===label))
+      if(match)return match
+    }
+  }
+  function refreshArea(){
+    liveSystem=systems.find(s=>hierarchy.some(h=>systemNode(h,s)))??""
+    const previous=liveArea
+    liveArea=resolveArea()
+    // Store just one catalogue identifier per channel, never a history of visits.
+    if(liveArea&&liveArea!==lastArea){
+      lastArea=liveArea
+      try{localStorage.setItem("mining.last."+localChannel,liveArea.links[0].record)}catch{}
+    }
+    if(nearSelection&&area&&previous!==liveArea&&!picker&&!focusOre)draw()
   }
   function position(v:Snapshot){
-    const next=v.frame?.actor?.state?.location?.hierarchy??[]
+    const next=v.ready&&!v.demo_mode&&v.channel===localChannel?v.frame?.actor?.state?.location?.hierarchy??[]:[]
     if(session!==v.session||JSON.stringify(hierarchy)!==JSON.stringify(next)){
+      hierarchy=next
+      if(data)refreshArea()
       const refresh=picker==="place"&&!!hint
       forgetStop()
       if(refresh){
         hint=tr("Location changed · Tap Near me again");system="";draw()
       }
     }
-    hierarchy=next
     const q=v.frame?.vehicle?.state?.quantum
     if(!v.frame||session!==v.session){lastJump="";target="";travel=false;session=v.session}
     if(q?.state===4){
@@ -130,20 +220,27 @@ namespace Mining {
     }
   }
   export function update(v:Snapshot,ch:Channel,build:string|null){
-    localChannel=ch;position(v)
+    localChannel=ch
     const mismatch=!!v.channel&&(!v.game_build||v.game_build!==build)
     const next=ch+"/"+build+"/"+mismatch
-    if(next===key)return
+    if(next===key){position(v);return}
     key=next
     const id=++request
-    reset();data=undefined;areas=[]
+    reset();data=undefined;areas=[];liveArea=lastArea=undefined;liveSystem=""
+    position(v)
     error=!build?Maintenance.catalogueMessage(ch,true):mismatch?(v.game_build?Maintenance.catalogueMessage(ch,false):tr("Catalogue unavailable")):""
     draw()
     if(!build||mismatch)return
     invoke<Index>("mining",{channel:ch,expected:build}).then(result=>{
       if(id!==request)return
       if(result.build!==build||!result.deposits.length)throw Error()
-      data=result;areas=collect(result.sites);draw();Blueprints.refreshResources()
+      completeSignatures(result.deposits)
+      data=result;areas=collect(result.sites)
+      try{
+        const saved=localStorage.getItem("mining.last."+localChannel)
+        if(saved)lastArea=uniqueSite(areas.filter(a=>a.links.some(l=>l.record===saved)))
+      }catch{}
+      refreshArea();draw();Blueprints.refreshResources()
     }).catch(()=>{
       if(id!==request)return
       error=tr("Mining catalogue unavailable");draw()
@@ -155,7 +252,7 @@ namespace Mining {
       new Set(data?.sites.filter(s=>s.system===siteSystem).map(s=>s.provider)):null
     const groups=new Map<string,Entry>()
     for(const r of data?.deposits??[]){
-      if((mode&&r.mode!==mode)||(providers&&!providers.has(r.provider)))continue
+      if((mode&&r.mode!==mode)||(providers&&!providers.has(r.provider))||(primaryOnly&&r.tier!=="primary"))continue
       const name=oreName(r.name),id=r.mode+"/"+r.name
       if(rs==null&&!clean(name).includes(filter)&&!clean(r.name).startsWith(filter))continue
       let e=groups.get(id)
@@ -163,34 +260,42 @@ namespace Mining {
       e.rows.push(r)
       if(rs==null||r.rs===rs)e.hits.push(r)
     }
+    // Rank only the matching local signatures. An unrelated rock must not
+    // promote an ore when filtering by RS.
+    const best=(e:Entry)=>e.hits.reduce((rank,r)=>Math.min(rank,tierRank[r.tier]),tierRank.low)
     return [...groups.values()].filter(e=>e.hits.length)
-      .sort((a,b)=>a.name.localeCompare(b.name)||a.mode.localeCompare(b.mode))
+      .sort((a,b)=>(nearSelection?best(a)-best(b):0)||a.name.localeCompare(b.name)||a.mode.localeCompare(b.mode))
   }
   function signatures(rows:Deposit[]){
-    return [...new Map(rows.map(d=>[d.rocks+"/"+d.rs,d])).values()].sort((a,b)=>a.base-b.base||a.rocks-b.rocks)
+    const unique=new Map<string,Deposit>()
+    for(const row of rows){
+      const id=row.rocks+"/"+row.rs,previous=unique.get(id)
+      if(!previous||tierRank[row.tier]<tierRank[previous.tier]||
+        row.tier===previous.tier&&previous.estimated&&!row.estimated)unique.set(id,row)
+    }
+    return [...unique.values()].sort((a,b)=>a.base-b.base||a.rocks-b.rocks)
   }
   function openOre(entry:Entry){
     focusOre=entry;picker=undefined;choosing=false;PanelScroll.forget("Mining sites")
-    filterRS=/^\d+$/.test(clean(query))?Number(clean(query)):0
+    clearRows()
+    // A numeric search initially limits providers to that exact cluster size.
+    // Touching the grid switches to whole families of signatures.
+    if(/^\d+$/.test(clean(query))){
+      exactRS=Number(clean(query))
+      for(const row of entry.hits)if(row.rs===exactRS)selectedBases.add(row.base)
+    }
     draw()
   }
-  function locate(a:Area){
-    reset();area=a;draw()
+  function locate(a:Area,near=false){
+    reset(primaryOnly);area=a;nearSelection=near;draw()
   }
   function selectLocation(near=false,sites?:Area[]){
     forgetStop();searchSites=sites
     draft="";system="";hint="";PanelScroll.forget("Areas")
     if(near){
-      system=areas.find(a=>a.system&&hierarchy.some(h=>clean(h.display_name??"")===clean(a.system)||
-        clean(recordId(h.id??""))===clean(a.system)+"star"))?.system??""
-      const local=areas.filter(a=>!system||system===a.system)
-      for(const loc of [...hierarchy].reverse()){
-        if(system&&clean(loc.display_name??"")===clean(system))continue
-        const id=recordId(loc.id??"")
-        const byId=id?local.filter(a=>a.links.some(s=>recordId(s.record)===id)):[]
-        const hits=byId.length?byId:local.filter(a=>clean(a.name)===clean(loc.display_name??""))
-        if(hits.length===1&&new Set(hits[0].links.map(l=>l.record)).size===1){locate(hits[0]);return}
-      }
+      system=liveSystem
+      if(liveArea){locate(liveArea,true);return}
+      if(system&&lastArea?.system===system){locate(lastArea,true);return}
       hint=system?system+tr(" only · Choose an area"):tr("Location unknown · Choose an area")
       // No automatic choice or change of filters when only a log entry is available.
       const id=lookup
@@ -198,7 +303,7 @@ namespace Mining {
         if(!place||id!==lookup||picker!=="place"||draft||!hint||(system&&place.system!==system))return
         const options=place.site&&!place.moved?areas.filter(a=>a.system===place.system&&
           a.links.some(s=>s.record===place.site)):[]
-        loggedSite=options.length===1&&new Set(options[0].links.map(l=>l.record)).size===1?options[0]:undefined
+        loggedSite=uniqueSite(options)
         loggedSystem=place.system
         hint=tr("Last stop · ")+place.name+" · "+place.observed.slice(11,16)+" UTC"+(place.moved?tr(" · Left area"):"")
         draw()
@@ -231,6 +336,11 @@ namespace Mining {
     const lines=Math.ceil(cells.length/(ship?6:5))
     return {ship,cells,lines}
   }
+  function labelSignature(cell:HTMLElement,r:Deposit){
+    cell.dataset.tier=r.tier
+    if(r.estimated)cell.dataset.estimated="true"
+    cell.title=tr(tiers[r.tier])+(r.estimated?" · "+tr("Estimated multiple"):"")
+  }
   function summary(e:Entry){
     const b=btn("","mineOre",()=>openOre(e),e.name+" · "+tr(modes[e.mode]))
     const match=/^\d+$/.test(clean(query))?Number(clean(query)):0
@@ -242,13 +352,14 @@ namespace Mining {
     for(const r of cells){
       if(!r){grid.append(element("span","muted","–"));continue}
       const cell=element("span",r.rs===match?"hit":"")
+      labelSignature(cell,r)
       cell.append(element("small","","×"+r.rocks+" "),rsText(r.rs));grid.append(cell)
     }
     b.style.height=44+lines*28+"rem"
     b.append(top,grid);return b
   }
   function labelKey(text:string){
-    return JSON.stringify([text,mode,area?.name,area?.system,siteSystem])
+    return JSON.stringify([text,mode,area?.name,area?.system,siteSystem,primaryOnly])
   }
   function browse(el:HTMLElement){
     const search=element("div","mineSearch")
@@ -257,7 +368,9 @@ namespace Mining {
     input.append(element("span",query?"":"muted",query||tr("Ore name or RS")))
     search.append(input)
     if(query)search.append(btn("×","mineClear",()=>{query="";draw()},tr("Clear search")))
-    search.append(btn(tr("Near me"),"mineNearby",()=>selectLocation(true)))
+    const primary=btn(tr("Primary only"),"minePrimary"+(primaryOnly?" selected":""),()=>{primaryOnly=!primaryOnly;draw()})
+    primary.setAttribute("aria-pressed",String(primaryOnly))
+    search.append(primary,btn(tr("Near me"),"mineNearby",()=>selectLocation(true)))
     const filters=element("div","mineFilters")
     if(siteSystem)filters.append(btn(siteSystem+" ×","mineArea selected",()=>filterSystem("All"),tr("All systems")))
     else filters.append(btn((area?.name??tr("All areas"))+"  ⌄","mineArea",()=>selectLocation(),tr("Choose area")))
@@ -266,16 +379,15 @@ namespace Mining {
     const list=element("div","mineList")
     const heading=element("div","mineCaption")
     heading.append(element("strong","",found.length+" "+tr(found.length===1?"POSSIBLE ORE":"POSSIBLE ORES")),
-      element("span","",area?nearLabel(area):tr("RS by rock count")))
+      element("span","",area?(nearSelection&&area!==liveArea?area.system+" · "+tr("Last known area"):nearLabel(area)):tr("RS by rock count")))
     el.append(search,filters,heading)
     if(!found.length){
       list.append(element("p","",tr("No matching ore or listed cluster size.")),btn(tr("Clear filters"),"",()=>{reset();draw()}))
     }
-    el.append(PanelScroll.list("Minerals",labelKey(query),list,found,summary),
-      element("div","mineNote",tr("Catalogue estimates · No live rock scan")))
+    el.append(PanelScroll.list("Minerals",labelKey(query),list,found,summary))
   }
   function sitesFor(e:Entry){
-    const rows=e.rows.filter(r=>!filterRS||r.rs===filterRS)
+    const rows=e.rows.filter(r=>exactRS?r.rs===exactRS:!selectedBases.size||selectedBases.has(r.base))
     const providers=new Set(rows.map(r=>r.provider))
     const relevant=areas.filter(a=>(!area||a===area)&&(!siteSystem||a.system===siteSystem)&&a.links.some(l=>providers.has(l.provider)))
     const score=(a:Area)=>a.links.some(l=>providers.has(l.provider)&&l.relation==="surface")?0:
@@ -286,7 +398,9 @@ namespace Mining {
   function details(el:HTMLElement,e:Entry){
     const header=element("div","mineReturn")
     const pick=toggle(e.name,"oreSelect",choosing,()=>{choosing=!choosing;draw()},tr("Choose mineral"))
-    header.append(LeftPanel.link(tr("Back"),"back",()=>{focusOre=undefined;choosing=false;draw()},tr("‹  Back")),pick,element("small","",tr(modes[e.mode])),LeftPanel.link("UEX","site",()=>Market.fromMining(e.name)))
+    header.append(LeftPanel.link(tr("Back"),"back",()=>{focusOre=undefined;clearRows();choosing=false;draw()},tr("‹  Back")),pick,element("small","",tr(modes[e.mode])),
+      LeftPanel.link("UEX · "+tr("Prices"),"site",()=>Market.fromMining(e.name),"UEX","oreLink"),
+      LeftPanel.link("UEX · "+tr("Refineries"),"site",()=>Market.fromMining(e.name,true),"UEX · "+tr("Refineries"),"oreLink"))
     if(choosing){
       const entries=rowsByOre("")
       el.append(header,PanelScroll.list("Ore choices",labelKey(""),element("div","mineList"),entries,item=>{
@@ -295,13 +409,31 @@ namespace Mining {
       return
     }
     const caption=element("div","mineCaption")
-    caption.append(element("strong","",tr("ROCK COUNT  /  RS")),element("span","",tr("Tap a value to filter sites")))
-    const {ship,cells}=matrix(e)
+    caption.append(element("strong","",tr("ROCK COUNT  /  RS")),element("span","",tr("Select one or more rows to filter sites")))
+    const sig=signatures(e.rows)
+    const ship=sig.every(d=>d.rocks<=6)
     const grid=element("div","mineGrid"+(ship?" shipTable":""))
-    for(const r of cells){
-      if(!r){grid.append(element("span","blankRS","–"));continue}
-      const b=btn("",filterRS===r.rs?"selected":"",()=>{filterRS=filterRS===r.rs?0:r.rs;draw()},"RS "+r.rs+" ×"+r.rocks)
-      b.append(element("small","","×"+r.rocks),rsText(r.rs));grid.append(b)
+    for(const base of new Set(sig.map(r=>r.base))){
+      const family=sig.filter(r=>r.base===base)
+      const active=selectedBases.has(base)
+      const row=btn("",active?"selected":"",()=>{
+        exactRS=0
+        if(active)selectedBases.delete(base)
+        else selectedBases.add(base)
+        PanelScroll.forget("Mining sites")
+        draw()
+      },"RS "+rsText(base))
+      row.setAttribute("aria-pressed",String(active))
+      row.setAttribute("aria-description",family.map(r=>"×"+r.rocks+" "+rsText(r.rs)).join(", "))
+      const cells=ship?Array.from({length:6},(_,i)=>family.find(r=>r.rocks===i+1)):family
+      for(const r of cells){
+        if(!r){row.append(element("span","blankRS","–"));continue}
+        const cell=element("span","")
+        labelSignature(cell,r)
+        cell.append(element("small","","×"+r.rocks),rsText(r.rs))
+        row.append(cell)
+      }
+      grid.append(row)
     }
     const {rows,relevant}=sitesFor(e)
     const title=element("div","mineCaption siteCaption")
@@ -312,10 +444,10 @@ namespace Mining {
       choice.setAttribute("aria-pressed",String(selected))
       chips.append(choice)
     }
-    title.append(element("strong","",(filterRS?"RS "+filterRS:tr("POSSIBLE SITES"))+" · "+relevant.length),chips,LeftPanel.link(tr("Find site"),"site",()=>selectLocation(false,relevant),tr("Find site"),"mineFind"))
+    title.append(element("strong","",tr("POSSIBLE SITES")+" · "+relevant.length),chips,LeftPanel.link(tr("Find site"),"site",()=>selectLocation(false,relevant),tr("Find site"),"mineFind"))
     const list=element("div","mineSites")
     if(!relevant.length)list.append(element("p","",tr("No named site linked in this build.")))
-    const sites=PanelScroll.list("Mining sites",labelKey(e.name+filterRS),list,relevant,s=>locationRow(s,rows),53)
+    const sites=PanelScroll.list("Mining sites",labelKey(e.name+"/"+exactRS+"/"+[...selectedBases].join(",")),list,relevant,s=>locationRow(s,rows),41)
     el.append(header,caption,grid,title,sites,
       element("div","mineNote",tr("Possible deposits · Availability varies within an area")))
   }
@@ -331,7 +463,7 @@ namespace Mining {
       const matches=(searchSites??areas).filter(a=>(!system||system===a.system)&&clean(a.name+" "+a.system).includes(clean(draft)))
       const actions=element("div","minePickTools")
       if(searchSites)actions.append(element("span","mineHelp",tr("Linked areas · ")+matches.length))
-      else actions.append(btn(tr("All areas"),"",()=>{area=undefined;siteSystem="";picker=undefined;draw()}))
+      else actions.append(btn(tr("All areas"),"",()=>{area=undefined;nearSelection=false;siteSystem="";picker=undefined;draw()}))
       if(system)actions.append(btn(system+" ×","",()=>{forgetStop();system="";hint="";draw()}))
       const candidate=loggedSite
       if(candidate)actions.append(btn(tr("Log · ")+candidate.name,"",()=>locate(candidate)))

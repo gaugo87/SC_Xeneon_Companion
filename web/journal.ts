@@ -1,12 +1,13 @@
 namespace Journal {
   const {btn,element,toggle}=LeftPanel
   const labels={accepted:"Accepted",completed:"Completed",abandoned:"Abandoned",failed:"Failed",ended:"Ended",
-    blueprint:tr("Blueprint"),travel:tr("Location"),wallet:"Wallet",objective:tr("Objective"),definition:tr("Definition")}
+    blueprint:tr("Blueprint"),travel:tr("Location"),wallet:"Wallet",objective:tr("Objective"),definition:tr("Definition"),
+    refinery:"Refining completed"}
   type Kind=keyof typeof labels
-  type Entry={seq:number,at:string,session:string,build:string,kind:Kind,mission:string,title:string,delta:number|null}
+  type Entry={seq:number,at:string,session:string,build:string,kind:Kind,mission:string,title:string,delta:number|null,order_count?:number}
   type Report={current:string,scanning:boolean,missing:boolean,partial:boolean,events:Entry[]}
   export type Run={id:string,definition:string,accept:Entry,lastSeen:string,objectives:string[],end?:Entry}
-  const filters=["All events","Contracts","Accepted","Completed","Abandoned","Failed","Blueprints","Objectives","Travel","Wallet"] as const
+  const filters=["All events","Contracts","Accepted","Completed","Abandoned","Failed","Blueprints","Refining completed","Objectives","Travel","Wallet"] as const
   type Filter=typeof filters[number]
   type Picker="date"|"session"|"type"
   let dayFormat=new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric"})
@@ -39,7 +40,8 @@ namespace Journal {
   }
   export function navigate(query:string){
     menu=undefined;session=date=""
-    filter=isCompletedFilter(query)?"Completed":filters.find(s=>s.toLowerCase()===query.trim().toLowerCase())||"All events"
+    const term=query.trim().toLowerCase()
+    filter=isCompletedFilter(query)?"Completed":filters.find(s=>s.toLowerCase()===term||tr(s).toLowerCase()===term)||"All events"
     LeftPanel.show("journal")
   }
   export function latestCompleted(){
@@ -221,6 +223,8 @@ namespace Journal {
     const detail=element("div","jrDetails")
     const bar=element("div","jrMeta")
     bar.append(element("b","",eventName(e.kind)))
+    if(e.kind==="refinery"&&e.order_count&&e.order_count>1)
+      bar.append(element("span","",amount(e.order_count)+" "+tr("Refinery orders completed")))
     if(close)bar.append(element("span","",e.delta!==null?tr("Wallet Δ  ")+sign(e.delta):tr("Wallet Δ  —")))
     if(e.kind==="accepted")bar.append(element("span","",run?.end?eventName(run.end.kind):tr("No end logged")))
     detail.append(bar,contract?Missions.caption("strong",name):element("strong","",name))

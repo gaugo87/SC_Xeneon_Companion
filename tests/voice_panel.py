@@ -85,9 +85,9 @@ def main():
           if(method==='blueprints')value.push({...plan,id:'locked',name:'Not learned'})
           if(method==='mining'){
             const deposit=value.deposits[0]
-            value.deposits=[{...deposit,provider:"t"},
-              {...deposit,name:"Gold (Ore)",provider:"g1",base:3200,rocks:1,rs:3200},
-              {...deposit,name:"Gold (Ore)",provider:"g2",base:3570,rocks:1,rs:3570}]
+            value.deposits=[{...deposit,provider:"t",tier:"primary"},
+              {...deposit,name:"Gold (Ore)",provider:"g1",base:3200,rocks:1,rs:3200,tier:"substantial"},
+              {...deposit,name:"Gold (Ore)",provider:"g2",base:3570,rocks:1,rs:3570,tier:"low"}]
             value.sites=[{name:"Levski",record:"a",provider:"g1",system:"Nyx",relation:"nearby"},
               {name:"Moon",record:"b",provider:"g2",system:"Stanton",relation:"nearby"},
               {name:"Torite mine",record:"c",provider:"t",system:"Stanton",relation:"nearby"}]
@@ -290,6 +290,12 @@ def main():
         expect(p.locator(".minePlace")).to_have_count(2)
         assert not narrow("Unknown")["shown"]
         expect(p.locator(".mineSystems .selected")).to_have_text("All")
+        p.locator(".mineSites .minePlace").filter(has_text="Levski").click()
+        assert display({"view":"mining","primary_only":True})=={"shown":True}
+        expect(p.locator(".mineArea")).to_contain_text("Levski")
+        expect(p.locator(".mineOre")).to_have_count(0)
+        assert display({"view":"mining","primary_only":False})=={"shown":True}
+        expect(p.locator(".mineOre")).to_contain_text(["Gold"])
         display({"view":"prices","query":"Torite","buy":True})
         narrow("Nyx")
         expect(p.locator(".uxChoice.picked")).to_have_text(["Refined","Buy","Nyx"])

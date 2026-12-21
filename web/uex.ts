@@ -1,11 +1,11 @@
 // Public UEX data only. The native bridge owns the durable cache and the rate gate.
 // Reconcile what is visible instead of queuing work for tabs no longer in use.
 namespace Market {
-  type Section="prices"|"routes"|"equipment"
+  type Section="prices"|"routes"|"equipment"|"refineries"
   interface Row {
     id:number;name:string;name_full:string;slug:string;code:string;uuid:string;scu:number
     is_raw:number;is_refined:number;is_concept:number;id_parent:number;section:string;type:string
-    outpost_name:string;planet_name:string;moon_name:string
+    outpost_name:string;planet_name:string;moon_name:string;value:number
     nickname:string;displayname:string;city_name:string;space_station_name:string;star_system_name:string
     terminal_name:string;id_terminal:number;price_sell:number;price_buy:number;date_modified:number
     game_version:string;scu_buy:number;scu_sell:number;id_commodity:number;commodity_name:string
@@ -22,8 +22,8 @@ namespace Market {
   const label=(s:string,cls="")=>E("span",cls,s)
   const wide=()=>get("growPanel").getAttribute("aria-expanded")==="true"
   const norm=(s:string)=>(s||"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]/g,"")
-  const sections:Section[]=["prices","routes","equipment"]
-  const headings={prices:"Prices",routes:"Routes",equipment:"Equipment"}
+  const sections:Section[]=["prices","routes","equipment","refineries"]
+  const headings={prices:"Prices",routes:"Routes",equipment:"Equipment",refineries:"Refineries"}
   function remember(key:string,val?:string){
     try{
       if(val!=null)localStorage.setItem("uex."+key,val)
@@ -131,7 +131,7 @@ namespace Market {
     const wait=Math.max(0,Math.ceil(((issue?.until||0)-Date.now())/1000))
     let msg=badge
     if(issue){
-      msg=tr(issue.issue==="server"?"UEX rate limit reached":issue.issue==="client"?"Companion rate limit reached":issue.issue==="empty"?"UEX returned no routes":"UEX unavailable")
+      msg=tr(issue.issue==="server"?"UEX rate limit reached":issue.issue==="client"?"Companion rate limit reached":issue.issue==="empty"?(section==="refineries"?"No reported yield":"UEX returned no routes"):"UEX unavailable")
       if(wait)msg+=" · "+tr("Retry in")+" "+wait+" s"
       const stamp=Math.min(...issues.filter(r=>r.data).map(r=>r.stamp))
       if(isFinite(stamp))msg+=" · "+tr("Cached")+" "+age(stamp/1000).text
@@ -149,6 +149,7 @@ namespace Market {
     return loading||!!issue
   }
   const paths={
+    refineries:"M2 21V10l7 4v-4l6 4 1-11h4l2 18ZM6 18h2m3 0h2m3 0h2",
     pin:"M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13ZM9 9a3 3 0 1 0 6 0 3 3 0 0 0-6 0",
     area:"M2 21h20M4 20V8l7-5v17m0-10h8v10M7 10v2m0 3v2m8-4v3",
     prices:"M3 3v18h18M7 16l5-6 4 3 6-8m-6 0h6v6",
@@ -470,6 +471,55 @@ namespace Market {
   }
 
   interface Trip {r:Row,qty:number,cost:number,gross:number,buy:number,sale:number}
+  let resource=""
+  const mineral=(s:string)=>norm(base(s||"").replace(/^Raw /i,"")).replace(/^aluminium$/,"aluminum")
+  function refineries(){
+    const data=read("refineries_yields").filter(t=>t.commodity_name)
+    const names=[...new Set(data.map(t=>base(t.commodity_name)))].sort()
+    if(!resource&&names.length)resource=names[0]
+    const chooseOre=()=>choose(tr("Commodity"),names.map(name=>({title:name,run:()=>{resource=name}})),true)
+    const rows=data.filter(t=>mineral(t.commodity_name)===mineral(resource))
+    const stationName=(t:Row)=>t.space_station_name||t.city_name||t.outpost_name||placeName(t.terminal_name)||"—"
+    const value=(t:Row)=>valid(t.value)?t.value:-Infinity
+    rows.sort((a,b)=>value(b)-value(a)||stationName(a).localeCompare(stationName(b)))
+    body().append(bar(field(tr("Commodity"),resource||"—",chooseOre,"","find"),label("UEX · "+tr("Yield bonus"),"uxYieldTitle")))
+    tableHeader("uxYield",["Refineries","System","Yield bonus","Age"])
+    summary={mineral:resource,count:rows.length,refineries:rows.slice(0,5).map(t=>({station:stationName(t),bonus:valid(t.value)?t.value:null}))}
+    get("uxCount").textContent="UEX · "+rows.length
+    if(!rows.length&&data.length){body().append(E("div","uxHint",tr("No reported yield")));return}
+    list("Refineries",resource,rows,t=>{
+      const el=E("div","uxYield")
+      el.append(label(stationName(t)),label(t.star_system_name||"—"),label(valid(t.value)?(t.value>0?"+":"")+amount(t.value)+" %":"—",t.value>0?"gain":t.value<0?"loss":""),clock(t.date_modified))
+      return el
+    },48)
+  }
+  // Persist one reported LIVE hierarchy, independently of manual route choices.
+  type OriginHint={system:string,names:string[]}
+  let hint:OriginHint={system:"",names:[]},manual=false
+  try{
+    const h=JSON.parse(remember("place"))
+    if(typeof h?.system==="string"&&Array.isArray(h.names)&&h.names.every((x:unknown)=>typeof x==="string"))hint=h
+  }catch{}
+  export function trackPlace(v:Snapshot){
+    if(!v.ready||v.demo_mode||v.channel!=="LIVE")return
+    const nodes=v.frame?.actor?.state?.location?.hierarchy??[]
+    const sun=systems.slice(1).find(s=>nodes.some(n=>[norm(s),norm(s)+"system"].includes(norm(n.display_name))||norm(n.id||"").endsWith(norm(s)+"solarsystem")))
+    if(!sun)return
+    const names=nodes.map(h=>h.display_name).filter(n=>n&&![norm(sun),norm(sun)+"system"].includes(norm(n))).reverse()
+    if(hint.system===sun&&names.every((n,i)=>n===hint.names[hint.names.length-names.length+i]))return
+    hint={system:sun,names}
+    remember("place",JSON.stringify(hint))
+    if(section==="routes"&&!menu&&!manual)redraw()
+  }
+  function localTerminals(places:Row[]){
+    const last=Mining.lastLivePlace()
+    for(const place of hint.names.length||!last?hint.names:[last]){
+      const found=places.filter(t=>(!hint.system||!t.star_system_name||norm(t.star_system_name)===norm(hint.system))&&
+        [t.space_station_name,t.city_name,t.outpost_name,t.nickname,t.displayname,placeName(t.name)].some(n=>n&&norm(n)===norm(place)))
+      if(found.length)return {place,found}
+    }
+    return {place:"",found:[] as Row[]}
+  }
   function routes(){
     const vehicles=read("vehicles"),places=read("terminals").filter(t=>t.type==="commodity").sort(alpha)
     const {selectedShip:v}=findShip(vehicles)
@@ -486,7 +536,13 @@ namespace Market {
       field(tr("Budget")+" · aUEC",budget==null?tr("Unlimited"):amount(budget),
         ()=>numeric(tr("Budget")+" · aUEC",budget,999999999999,setBudget,()=>setBudget()),"","edit"))
     shipbar.classList.add("uxShipBar")
+    const {place,found}=localTerminals(places)
+    if(!manual&&!pendingRoute&&places.length){
+      const id=found.length===1?found[0].id:0
+      if(id!==origin){origin=id;target=cargo=0;selected=""}
+    }
     if(pendingRoute&&places.length){
+      manual=true
       const p=pendingRoute;pendingRoute=undefined
       const terminal=(q:string)=>places.find(t=>norm(t.name)===norm(q))||places.find(t=>[placeName(t.name),t.nickname,t.displayname].some(s=>norm(s)===norm(q)))
       origin=terminal(p.query)?.id||0
@@ -498,9 +554,11 @@ namespace Market {
     const destinations=new Map(quotes.map(r=>[r.id_terminal_destination,r.destination_terminal_name]))
     const goods=new Map(quotes.map(r=>[r.id_commodity,r.commodity_name]))
     function selectOrigin(){
-      choose(tr("From"),places.map(t=>({title:t.name,note:t.star_system_name,run:()=>{
-        origin=t.id;target=cargo=0;selected=""
-      }})),true)
+      const options:Choice[]=[...found,...places.filter(t=>!found.includes(t))].map(t=>({title:t.name,note:found.includes(t)?tr("Last known area")+" · "+place:t.star_system_name,run:()=>{
+        manual=true;origin=t.id;target=cargo=0;selected=""
+      }}))
+      if(manual&&place)options.unshift({title:tr("Last known area")+" · "+place,run:()=>{manual=false}})
+      choose(tr("From"),options,true)
     }
     function selectDestination(){
       const choices=[...destinations].map(([id,title])=>({title,note:quotes.find(r=>r.id_terminal_destination===id)?.destination_star_system_name,
@@ -511,9 +569,9 @@ namespace Market {
       const choices=[...goods].map(([id,title])=>({title,run:()=>{cargo=id;selected=""}})).sort((a,b)=>a.title.localeCompare(b.title))
       choose(tr("Commodity"),[{title:tr("All"),run:()=>{cargo=0;selected=""}},...choices],true)
     }
-    const flip=action("⇄",()=>{const t=origin;origin=target;target=t;selected=""})
+    const flip=action("⇄",()=>{manual=true;const t=origin;origin=target;target=t;selected=""})
     flip.disabled=!places.some(p=>p.id===target);flip.setAttribute("aria-label",tr("Reverse route"))
-    const filters=bar(field(tr("From"),from?.name||tr("Choose origin"),selectOrigin),flip,
+    const filters=bar(field(tr("From")+(!manual&&place?" · "+tr("Last known area"):""),from?.name||(!manual&&place)||tr("Choose origin"),selectOrigin),flip,
       field(tr("To"),destinations.get(target)||places.find(t=>t.id===target)?.name||tr("Anywhere"),selectDestination),
       field(tr("Commodity"),goods.get(cargo)||tr("All"),pickCargo))
     if(wide())filters.append(action("↺ "+tr("Reset filters"),()=>{target=cargo=0;selected=""}))
@@ -724,10 +782,10 @@ namespace Market {
     const shown=checked?.view===active.view&&checked.system===name&&result?.count!=null
     return {shown,system:name,unchanged:name===active.system,empty:shown&&result?.count===0}
   }
-  export function fromMining(name:string){
+  export function fromMining(name:string,yields=false){
     speech=undefined
     station=undefined;commodity=0;requested=name;fromOre=true;system="";sell=true
-    section="prices";menu=undefined;LeftPanel.show("market")
+    resource=name;badge="";section=yields?"refineries":"prices";menu=undefined;LeftPanel.show("market")
   }
   export type Navigation={system?:string,category?:string,grade?:string,family?:string,shops?:boolean,op?:string,query:string,to:string,ship:string,buy:boolean,budget:number|null,scu:number|null}
   let requestedCategory="",showShops=false
@@ -816,6 +874,7 @@ namespace Market {
       if(family||grade||requestedCategory)shipItems=true
     }
     if(section==="routes"){
+      manual=!!query
       origin=target=cargo=0;selected=""
       if(query){
         const anywhere=["","any","all","anywhere","alldestinations","partout","tous","toutes","toutesdestinations","touteslesdestinations","nimporteou"]
@@ -864,13 +923,15 @@ namespace Market {
     panel.replaceChildren(nav,note,content,footer)
     if(menu){menu();footer.hidden=true}
     else{
-      if(section!=="prices")loadLocal()
+      if(section==="routes"||section==="equipment")loadLocal()
       if(!resolveSpoken())content.append(E("div","uxHint",tr("Loading UEX…")))
       else if(section==="prices")prices()
       else if(section==="equipment")equipment()
+      else if(section==="refineries")refineries()
       else routes()
     }
     navOut.disabled=!source
+    if(section==="refineries")navOut.hidden=true
     if(source)navOut.title="UEX · "+source
     if(status())panel.querySelectorAll<HTMLElement>(".uxEmpty").forEach(e=>e.hidden=true)
     void pump()

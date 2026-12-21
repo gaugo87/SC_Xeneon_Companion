@@ -143,6 +143,27 @@ pub(crate) fn game_foreground() -> Option<bool> {
     let pid = LINK.try_lock().ok()?.game.as_ref().map(|g| g.pid);
     Some(pid.is_some_and(host::foreground))
 }
+pub(crate) fn scan_context(mining: bool) -> Option<(Game, String)> {
+    let link = lock();
+    let game = link.game.as_ref()?;
+    if !host::foreground(game.pid) {
+        return None;
+    }
+    let class = if mining {
+        let frame = link.latest()?;
+        if !controls::active(frame) || frame.actor.as_ref()?.state.as_ref()?.locomotion != 3 {
+            return None;
+        }
+        let vehicle = frame.vehicle.as_ref()?.state.as_ref()?;
+        if vehicle.r#type != 1 || vehicle.class_name.is_empty() {
+            return None;
+        }
+        vehicle.class_name.clone()
+    } else {
+        String::new()
+    };
+    Some((game.clone(), class))
+}
 impl Link {
     fn clear(&mut self, reason: &'static str) {
         self.status = reason;
@@ -413,9 +434,8 @@ pub fn snapshot() -> View {
         language: crate::startup::locale(),
         qwerty: crate::startup::uses_qwerty(),
         demo_mode: crate::startup::demo_enabled(),
-        accepted_seq: g.and_then(|game| {
-            crate::journal::accepted_seq(game.channel, game.build.as_deref()?)
-        }),
+        accepted_seq: g
+            .and_then(|game| crate::journal::accepted_seq(game.channel, game.build.as_deref()?)),
         shortcut_revision: crate::shortcuts::revision(),
         brief_revision: crate::maintenance::brief_revision(),
         outfit_epoch: x.outfit_epoch,

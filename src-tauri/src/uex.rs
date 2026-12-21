@@ -25,9 +25,11 @@ fn now() -> i64 {
 }
 fn endpoint(kind: &str, id: u32) -> Result<(String, i64)> {
     let (name, age) = match (kind, id) {
-        ("commodities" | "terminals" | "vehicles" | "categories" | "items_prices_all", 0) => {
-            (kind.to_string(), 86400)
-        }
+        (
+            "commodities" | "terminals" | "vehicles" | "categories" | "items_prices_all"
+            | "refineries_yields",
+            0,
+        ) => (kind.to_string(), 86400),
         ("commodities_prices_all" | "commodities_raw_prices_all", 0) => (kind.to_string(), 1800),
         ("prices", 1..) => (format!("commodities_prices?id_commodity={id}"), 1800),
         ("ore", 1..) => (format!("commodities_raw_prices?id_commodity={id}"), 1800),
@@ -153,7 +155,7 @@ fn query(
     ttl: i64,
     download: impl FnOnce(&str) -> Result<(u16, Option<String>, Value)>,
 ) -> Result<Reply> {
-    let routes = path.starts_with("commodities_routes?");
+    let keep_nonempty = path.starts_with("commodities_routes?") || path == "refineries_yields";
     let saved: Option<(i64, String)> = db
         .query_row("SELECT stamp,body FROM cache WHERE k=?1", [path], |r| {
             Ok((r.get(0)?, r.get(1)?))
@@ -169,10 +171,10 @@ fn query(
     };
     if let Some((stamp, body)) = saved {
         // Old releases cached an empty route response for the full price TTL.
-        if let Some(data) = serde_json::from_str::<Value>(&body)
-            .ok()
-            .filter(|v| v.as_array().is_some_and(|rows| !routes || !rows.is_empty()))
-        {
+        if let Some(data) = serde_json::from_str::<Value>(&body).ok().filter(|v| {
+            v.as_array()
+                .is_some_and(|rows| !keep_nonempty || !rows.is_empty())
+        }) {
             reply.data = Some(data);
             reply.stamp = stamp;
             reply.expires = stamp + ttl;
@@ -196,8 +198,8 @@ fn query(
         block(db, reply.until)?;
     } else if code == 200 && response["status"] == "ok" && response["data"].is_array() {
         let data = response["data"].take();
-        if routes && data.as_array().is_some_and(Vec::is_empty) {
-            // The upstream route list can disappear briefly during a refresh.
+        if keep_nonempty && data.as_array().is_some_and(Vec::is_empty) {
+            // Upstream lists can disappear briefly during a refresh.
             // Keep the last useful list and let the visible panel retry only once.
             reply.issue = "empty";
             reply.until = now() + 3000;
@@ -416,6 +418,8 @@ mod tests {
         assert!(page_link("other", "abc").is_err());
         assert!(endpoint("anything", 1).is_err());
         assert!(endpoint("routes", 0).is_err());
+        assert_eq!(endpoint("refineries_yields", 0).unwrap().1, 86_400_000);
+        assert!(endpoint("refineries_yields", 1).is_err());
     }
     #[test]
     fn rate_limits_preserve_cache() {

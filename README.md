@@ -123,21 +123,39 @@ On supported recipes, tap [**Crafting simulator**](docs/dashboard.md#blueprints)
 
 ## Mining and radar signatures
 
-Search by **RS** to identify possible ores, or select a mineral to see signatures for individual rocks and clusters. Narrow the results by mining method.
+Search by radar signature (**RS**) to identify possible ores, or select a mineral to see signatures for individual rocks and clusters. Violet marks the primary ore, light blue a substantial secondary amount and grey a small amount. The multiplier shows the estimated rock count. A dotted underline marks a count inferred from the base signature.
 
 ![Radar signatures by ore and rock count](docs/images/mining-signatures.png)
 
-Filter by system to see the asteroid clusters and other sites associated with the selected resource. The catalogue tells you where to look. Scan the rocks in game to confirm what is actually there.
+Tap one or more signature rows to see their combined sites. Each site appears once. Narrow the list by system, then scan up close in game to confirm the composition.
 
-![Potential deposits for a selected resource and system](docs/images/mining-sites.png)
+![Two selected Gold signature rows and their combined sites](docs/images/mining-sites.png)
 
-Tap **Near me** to look up minerals associated with your current area. You can refine the results by mining method or select a different area manually.
+Tap **Near me** to see minerals near your current location. If only the system is known, the companion can reuse your **Last known area** in that system. Choose **Primary only** to see the main ore for each signature. The filter stays on when you change areas. Tap it again to see all ores.
 
-![Nearby mineral search around the current location](docs/images/mining-near-me.png)
+![Primary ores near Levski with the Primary only filter enabled](docs/images/mining-near-me.png)
+
+### Automatic rock scans
+
+Turn on **Automatic rock scan** in **Advanced settings → Notifications** and [frame the signature number](docs/dashboard.md#set-up-automatic-rock-scans). In a mining ship, you can stay in normal flight. Windows reads the selected area locally while Star Citizen is in front. The companion discards each frame after reading it.
+
+<img src="docs/images/mining-scan-bexalite.png" width="420" alt="Mining alert showing Bexalite ×2, RS 7200 and the possible secondary ores Borase and Gold">
+
+Near Levski, **RS 7200** suggests two rocks with Bexalite as the main ore. **Borase** and **Gold** may also be present. Scan up close in game to confirm the composition.
+
+### Notifications
+
+Use **Advanced settings → Notifications** to choose rock scans, refinery completions, wallet changes and important errors. A rock stays on screen while you aim at it. Other alerts wait their turn. Enable **Detach alerts** to see them over the game. [Configure notifications](docs/dashboard.md#notifications)
 
 ## UEX market tools
 
-The companion uses the [free public UEX Corp API](https://uexcorp.space/api/documentation/) for community-reported market data. Prices, Routes and Equipment share a local cache and a request limit. Prices and stock in these examples reflect the reports available when the screenshots were taken.
+The companion uses the [free public UEX Corp API](https://uexcorp.space/api/documentation/) for community-reported market data. Prices, Routes, Equipment and Refineries share a local cache and a request limit. The examples below reflect reports available when the screenshots were taken.
+
+### Compare refinery yields
+
+Select a mineral in Mining and tap **UEX · Refineries** to compare reported yield bonuses. Check the age of each report. Travel time and refining fees can change which station is worth visiting.
+
+![Reported yield bonuses for Aluminum by refinery and system](docs/images/uex-refineries.png)
 
 ### Compare prices
 
@@ -147,7 +165,7 @@ Select a commodity and a system. **Sell** puts the highest paying buyers first. 
 
 ### Plan a trade route
 
-Choose a departure point and set your available cargo space. Leave the destination open to compare all routes. Filter by cargo or budget and compare the estimated gross profit before fuel and fees.
+Routes suggests a departure point from your last known location. Choose another terminal if needed and set your available cargo space. Leave the destination open to compare all routes. Filter by cargo or budget and compare the estimated gross profit before fuel and fees.
 
 ![Trade routes ranked by estimated gross profit](docs/images/uex-routes.png)
 

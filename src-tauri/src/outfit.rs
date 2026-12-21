@@ -34,6 +34,19 @@ struct Loadout {
     observed: String,
     slots: BTreeMap<String, String>,
 }
+fn head_part(port: &str) -> bool {
+    matches!(
+        port,
+        "head_itemport"
+            | "hair_itemport"
+            | "beard_itemport"
+            | "eyebrow_itemport"
+            | "eyelashes_itemport"
+            | "eyedetail_itemport"
+            | "eyes_itemport"
+            | "teeth_itemport"
+    )
+}
 fn wearable(port: &str) -> bool {
     matches!(
         port,
@@ -64,6 +77,9 @@ fn scan(mut stream: impl BufRead, build: &str, actor: Option<&str>) -> Option<Lo
     }
     let mut result = Loadout::default();
     let mut owner = String::new();
+    // Keep instance identity only while replaying this body. A spare of the
+    // same model in a hand does not imply the worn helmet was removed.
+    let mut helmet = None;
     loop {
         row.clear();
         if stream.read_until(b'\n', &mut row).ok()? == 0 {
@@ -90,15 +106,21 @@ fn scan(mut stream: impl BufRead, build: &str, actor: Option<&str>) -> Option<Lo
         };
         if port == "body_itemport" {
             result = Loadout::default();
+            helmet = None;
             continue;
         }
-        if !wearable(&port) {
+        let carried = matches!(
+            port.as_str(),
+            "weapon_attach_hand_left" | "weapon_attach_hand_right" | "helmethook_attach"
+        );
+        if !wearable(&port) && !head_part(&port) && !carried {
             continue;
         }
-        let Some(class) = field(&line, "Attachment[")
-            .and_then(|v| v.split(',').nth(1))
-            .map(str::trim)
-        else {
+        let Some(attachment) = field(&line, "Attachment[") else {
+            continue;
+        };
+        let mut parts = attachment.split(',').map(str::trim);
+        let (Some(instance), Some(class)) = (parts.next(), parts.next()) else {
             continue;
         };
         if class.is_empty()
@@ -109,13 +131,40 @@ fn scan(mut stream: impl BufRead, build: &str, actor: Option<&str>) -> Option<Lo
         {
             continue;
         }
-        result.slots.insert(port, class.to_owned());
+        if carried || port == "armor_helmet" {
+            let identity = parts
+                .next()
+                .and_then(|id| id.parse::<u64>().ok())
+                .filter(|&id| id > 0 && !instance.is_empty())
+                .map(|id| (instance.to_owned(), id));
+            if carried {
+                if identity.is_none()
+                    || helmet != identity
+                    || result
+                        .slots
+                        .get("armor_helmet")
+                        .is_none_or(|c| !c.eq_ignore_ascii_case(class))
+                {
+                    continue;
+                }
+                result.slots.remove("armor_helmet");
+                helmet = None;
+            } else {
+                helmet = identity;
+            }
+        }
+        if !carried {
+            result.slots.insert(port, class.to_owned());
+        }
         if let Some(time) = line
             .get(1..20)
             .filter(|s| s.bytes().all(|c| c.is_ascii_digit() || b"T:-".contains(&c)))
         {
             result.observed = time.replace('T', " ");
         }
+    }
+    if result.slots.contains_key("armor_helmet") {
+        result.slots.retain(|port, _| !head_part(port));
     }
     (!result.slots.is_empty()).then_some(result)
 }
@@ -247,11 +296,17 @@ fn resolve(
             partial = true
         }
     }
-    let complete_base = ["armor_undersuit", "armor_helmet"].iter().all(|p| {
+    let head = if report.slots.contains_key("armor_helmet") {
+        "armor_helmet"
+    } else {
+        "head_itemport"
+    };
+    let complete_base = ["armor_undersuit", head].iter().all(|p| {
         report
             .slots
             .get(*p)
-            .is_some_and(|c| assets.classes.contains_key(&c.to_lowercase()))
+            .and_then(|c| assets.classes.get(&c.to_lowercase()))
+            .is_some_and(|parts| !parts.is_empty())
     });
     let image = if complete_base {
         assemble(&folder, &meshes)
@@ -286,6 +341,40 @@ mod tests {
     use super::*;
     fn event(player: &str, port: &str, item: &str) -> String {
         format!("<2026-01-01T10:12:34.120Z> [Notice] <AttachmentReceived> Player[{player}] Attachment[id, {item}, 1] Status[persistent] Port[{port}]\n")
+    }
+    #[test]
+    fn helmet_follows_its_instance_and_hides_face_only_while_worn() {
+        let mut log = format!(
+            "Build(123)\n{}{}{}{}",
+            event("A", "Armor_Undersuit", "Suit"),
+            event("A", "Head_ItemPort", "Head"),
+            event("A", "Hair_ItemPort", "Hair"),
+            event("A", "Armor_Helmet", "Model")
+        );
+        let read = |s: &str| scan(s.as_bytes(), "123", Some("A")).unwrap().slots;
+        log += &event("B", "HelmetHook_Attach", "Model");
+        log += &event("A", "weapon_attach_hand_left", "Model").replace(", 1]", ", 2]");
+        log += &event("A", "HelmetHook_Attach", "Model").replace("persistent", "pending");
+        log += &event("A", "weapon_attach_hand_right", "Other");
+        assert_eq!(read(&log)["armor_helmet"], "Model");
+        assert!(!read(&log).contains_key("head_itemport"));
+        for port in [
+            "weapon_attach_hand_left",
+            "weapon_attach_hand_right",
+            "HelmetHook_Attach",
+        ] {
+            log += &event("A", port, "Model");
+            let bare = read(&log);
+            assert!(!bare.contains_key("armor_helmet"));
+            assert_eq!(bare["head_itemport"], "Head");
+            assert_eq!(bare["hair_itemport"], "Hair");
+            log += &event("A", "Armor_Helmet", "Model");
+            assert!(!read(&log).contains_key("hair_itemport"));
+        }
+        log += &event("A", "Body_ItemPort", "New");
+        log += &event("A", "Armor_Undersuit", "Suit");
+        log += &event("A", "HelmetHook_Attach", "Model");
+        assert_eq!(read(&log).len(), 1);
     }
     #[test]
     fn report_is_bound_to_actor_build_and_body() {

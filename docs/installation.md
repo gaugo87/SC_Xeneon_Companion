@@ -79,6 +79,7 @@ Open the gear and select **Advanced settings**. The top-right menu switches betw
 | Demo mode | Allows simulated data only when the game is confirmed closed. Simulated events never enter the Journal. |
 | Rendering | Software is the default. Hardware rendering may lag when cockpit multifunction displays are visible. Quit from the tray and relaunch to apply a rendering change. |
 | Touch keyboard | Choose AZERTY or QWERTY independently of the interface language for Blueprints, Mining and UEX. The Windows keyboard layout stays unchanged. |
+| Notifications | Select rock scans, refinery completion notices, wallet changes and important errors. Adjust the scan area and overlay position under [Notifications](dashboard.md#notifications). |
 
 Enable both startup options for hands-free operation. At sign-in, the companion waits in the system tray if the game is closed. It opens with the game and hides on exit. Opening it manually keeps it visible until you hide it or the game next closes. Closing the dashboard window leaves the application running. Right-click the tray icon and choose **Quit** to stop it.
 

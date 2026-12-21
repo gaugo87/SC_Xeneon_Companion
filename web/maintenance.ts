@@ -340,7 +340,7 @@ namespace Maintenance {
     const section=get("catalogues")
     if(!section)return
     indicators()
-    if(Shortcuts.showing()||!get("voicePage").hidden)return
+    if(Notifications.showing()||Shortcuts.showing()||!get("voicePage").hidden)return
     const current=runningChannel()
     get("language").hidden=!!editor&&!current
     const prefs=!current&&(step===0||step===2)
@@ -350,6 +350,7 @@ namespace Maintenance {
       set("settingsTitle",tr(step===2?"2 / 3   Telemetry":"Advanced settings"))
       set("done",tr(step===2?"Continue":"Done"))
       get("openShortcuts").hidden=step===2
+      get("openNotifications").hidden=step===2
       get("openUpdates").hidden=step===2
       return
     }
@@ -439,7 +440,7 @@ namespace Maintenance {
     if(location.hash.endsWith("-updates"))step=1
     window.addEventListener("companion-release",()=>void readRelease())
     window.addEventListener("open-updates",()=>{
-      if(!welcome&&!editor&&!busy&&get("voicePage").hidden&&get("shortcutPage").hidden)get("openUpdates").click()
+      if(!Notifications.showing()&&!welcome&&!editor&&!busy&&get("voicePage").hidden&&get("shortcutPage").hidden)get("openUpdates").click()
     })
     get("openUpdates").onclick=()=>{step=1;welcome=false;paint();void check()}
     get("done").onclick=()=>{if(step===2){step=3;paint()}else void invoke("close_panel")}

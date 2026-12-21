@@ -139,6 +139,7 @@ namespace Voice {
       tool("display","Open a view. query is a resource in English (Gold, Gold (Ore)), a city or terminal, an item, plan, ore, journal filter or route origin. buy is true for player buying from a terminal. Omit ship unless explicitly requested. Use completed for the list of successful contracts (contrats réussis, complétés, missions terminées), last_completed only for the single latest success. For routes, an origin and a ship or free SCU suffice. Never ask for a destination or budget unless the user asks you to choose one. Levski with a C2 means query Levski, ship C2, no to or budget. The ore is Torite.",{
         view:{...choice(views),description:"Use new_blueprints for nouveaux plans, blueprints ajoutés depuis la dernière mise à jour, new blueprints in the latest game patch. Use owned for mes plans, mes blueprints, les blueprints que je possède, plans obtenus, my blueprints. Use blueprints for the full catalogue."},
         owned:{type:"boolean",description:"True only for owned blueprints, including plans que je possède."},
+        primary_only:{type:"boolean",description:"Mining only. True for primary ores only (uniquement les minerais principaux), false to show all ores again. For a filter change in Mining omit query and system to keep the current Near me area and search."},
         query:{...text,description:"For ships pass the model as heard, including its number and variant, even if spelling or word order is uncertain. The local catalogue finds the match. For plans include the item name only. Omit for all owned blueprints. For routes, departure terminal only."},
         to:{...text,description:"Optional route destination. Omit for all destinations."},ship:text,category:text,family:choice(["Military","Civilian","Industrial","Competition","Stealth"]),
         grade:choice(["A","B","C","D"]),system:choice(["Stanton","Nyx","Pyro"]),scu:{...integer,description:"Omit to use the ship's cargo capacity."},
@@ -204,7 +205,8 @@ namespace Voice {
     }
     const sys=short(a.system)
     if(sys&&!["Stanton","Nyx","Pyro"].includes(sys))return {shown:false}
-    if(sys&&["mining","equipment","prices"].includes(target)&&(!q||q.toLowerCase()===sys.toLowerCase())
+    const primary=target==="mining"&&typeof a.primary_only==="boolean"?a.primary_only:undefined
+    if(primary===undefined&&sys&&["mining","equipment","prices"].includes(target)&&(!q||q.toLowerCase()===sys.toLowerCase())
       &&!a.category&&!a.grade&&!a.ship&&!a.family&&currentSearch())return applySystem(sys)
     if(q&&(target==="mining"||target==="owned"||target==="new_blueprints"||target==="blueprints")){
       const owner=turn
@@ -222,7 +224,7 @@ namespace Voice {
       case "new_blueprints":Blueprints.filtered("New",q);return Blueprints.displayed()
       case "owned":Blueprints.filtered("Owned",q);return Blueprints.displayed()
       case "blueprints":Blueprints.navigate(q);if(a.reply==="answer")return Blueprints.displayed();break
-      case "mining":return Mining.navigate(q,sys)
+      case "mining":return Mining.navigate(q,sys,primary)
       case "ships":return ShipGuide.navigate(q||short(a.ship),true)
       case "prices":case "routes":case "equipment":{
         const search=await Market.spokenSearch(target,{query:q,system:sys,ship:short(a.ship),category:short(a.category),family:short(a.family),

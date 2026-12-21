@@ -140,9 +140,19 @@ fn open(dir: &Path, ch: Channel) -> ResultBox<Connection> {
       kind TEXT NOT NULL, mission TEXT NOT NULL, title TEXT NOT NULL, delta INTEGER,
       UNIQUE(at,kind,mission,title));
     CREATE UNIQUE INDEX IF NOT EXISTS definitions ON events(mission,title,build) WHERE kind='definition';
+    CREATE TABLE IF NOT EXISTS refinery_done (
+      at TEXT NOT NULL, station TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(at,station));
     CREATE TABLE IF NOT EXISTS files (
       file TEXT PRIMARY KEY, length INTEGER NOT NULL, modified INTEGER NOT NULL,
-      session TEXT NOT NULL, cursor INTEGER NOT NULL);")?;
+      session TEXT NOT NULL, cursor INTEGER NOT NULL);
+    -- Older installs kept completion notifications separately. Link them to
+    -- the most recent indexed session that had started at notification time.
+    INSERT OR IGNORE INTO events(at,session,build,kind,mission,title)
+      SELECT d.at,f.session,coalesce((SELECT build FROM events WHERE session=f.session LIMIT 1),''),
+             'refinery','',d.station
+      FROM refinery_done d JOIN files f ON f.session=(SELECT max(session) FROM files WHERE session<=d.at)
+      WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.at=d.at AND e.kind='refinery'
+                         AND e.mission='' AND e.title=d.station);")?;
     Ok(db)
 }
 
@@ -240,14 +250,31 @@ fn ingest(
             let Some(payload) = line.get(26..).and_then(|s| s.strip_prefix(b" [Notice] <")) else {
                 continue;
             };
-            if current
-                && (payload.starts_with(b"SHUDEvent_OnNotification>")
-                    || payload.starts_with(b"MED BED HEAL>")
-                    || payload.starts_with(b"[EASpawn] ScheduleRespawn>")
-                    || payload.starts_with(b"Join PU>"))
+            if payload.starts_with(b"SHUDEvent_OnNotification>")
+                || current
+                    && (payload.starts_with(b"MED BED HEAL>")
+                        || payload.starts_with(b"[EASpawn] ScheduleRespawn>")
+                        || payload.starts_with(b"Join PU>"))
             {
                 if let Ok(msg) = std::str::from_utf8(&line[36..]) {
-                    injuries.observe(msg)
+                    if let (Some(at), Some((station, count))) = (stamp(&line), completed(msg)) {
+                        tx.execute(
+                            "INSERT OR IGNORE INTO refinery_done VALUES (?,?,?)",
+                            params![at, station, count],
+                        )?;
+                        save.execute(params![
+                            at,
+                            session.started,
+                            session.build,
+                            "refinery",
+                            "",
+                            station
+                        ])?;
+                        continue;
+                    }
+                    if current {
+                        injuries.observe(msg)
+                    }
                 }
             }
             if !matches!(payload.first(), Some(b'S' | b'E' | b'C' | b'M')) {
@@ -503,6 +530,8 @@ struct Event {
     mission: String,
     title: String,
     delta: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    order_count: Option<usize>,
 }
 #[derive(Serialize)]
 pub struct History {
@@ -533,9 +562,11 @@ fn history(ch: Channel, after: i64) -> ResultBox<History> {
             .join(format!("{}.sqlite", ch.name())),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
-    out.events=db.prepare("SELECT seq,at,session,build,kind,mission,title,delta FROM events WHERE seq>?1 ORDER BY seq")?
+    out.events=db.prepare("SELECT e.seq,e.at,e.session,e.build,e.kind,e.mission,e.title,e.delta,d.n
+        FROM events e LEFT JOIN refinery_done d ON e.kind='refinery' AND d.at=e.at AND d.station=e.title
+        WHERE e.seq>?1 ORDER BY e.seq")?
         .query_map([after],|r|Ok(Event{seq:r.get(0)?,at:r.get(1)?,session:r.get(2)?,build:r.get(3)?,
-            kind:r.get(4)?,mission:r.get(5)?,title:r.get(6)?,delta:r.get(7)?}))?.collect::<rusqlite::Result<_>>()?;
+            kind:r.get(4)?,mission:r.get(5)?,title:r.get(6)?,delta:r.get(7)?,order_count:r.get(8)?}))?.collect::<rusqlite::Result<_>>()?;
     Ok(out)
 }
 
@@ -548,9 +579,63 @@ pub async fn journal(channel: Channel, after: i64) -> Result<History, &'static s
     .map_err(|_| "Journal lookup interrupted")?
 }
 
+fn completed(msg: &str) -> Option<(&str, usize)> {
+    let text = msg
+        .strip_prefix("<SHUDEvent_OnNotification> Added notification \"")?
+        .split_once("\" [")?
+        .0;
+    let (n, place) = if let Some(place) =
+        text.strip_prefix("A Refinery Work Order has been Completed at ")
+    {
+        (1, place)
+    } else {
+        let (number, place) = text.split_once(" Refinery Work Orders have been Completed at ")?;
+        (number.parse().ok()?, place)
+    };
+    let station = place.trim().trim_end_matches(':').trim();
+    (n > 0 && !station.is_empty() && station.len() <= 128).then_some((station, n))
+}
+
+#[tauri::command]
+pub async fn refinery_events(
+    channel: Channel,
+) -> Result<Vec<(String, String, usize)>, &'static str> {
+    tauri::async_runtime::spawn_blocking(move || {
+        worker(channel);
+        let file = directory(channel)
+            .ok_or("Missing directory")?
+            .join(format!("{}.sqlite", channel.name()));
+        let db = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|_| "Journal not ready")?;
+        let mut stmt = db
+            .prepare("SELECT at,station,n FROM refinery_done ORDER BY at DESC LIMIT 50")
+            .map_err(|_| "Journal not ready")?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(|_| "Journal unavailable")?;
+        rows.collect::<rusqlite::Result<_>>()
+            .map_err(|_| "Cannot read refinery events")
+    })
+    .await
+    .map_err(|_| "Journal lookup interrupted")?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn refinery_notifications() {
+        let msg = "<SHUDEvent_OnNotification> Added notification \"A Refinery Work Order has been Completed at Levski: \" [3] to queue.";
+        assert_eq!(completed(msg), Some(("Levski", 1)));
+        assert_eq!(
+            completed(&msg.replace("A Refinery Work Order has", "3 Refinery Work Orders have")),
+            Some(("Levski", 3))
+        );
+        assert_eq!(
+            completed(&msg.replace("Added notification", "UpdateNotificationItem")),
+            None
+        );
+    }
     use std::io::Write;
     const ID: &str = "11111111-2222-3333-4444-555555555555";
     const DEF: &str = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -626,18 +711,59 @@ mod tests {
         assert_eq!(count(&db), 0);
         writeln!(file).unwrap();
         writeln!(file,"<2026-01-01T10:01:00.500Z> [Notice] <EndMission> MissionId[{ID}] CompletionType[Complete]").unwrap();
+        for _ in 0..2 {
+            writeln!(file,"<2026-01-01T10:01:01.500Z> [Notice] <SHUDEvent_OnNotification> Added notification \"A Refinery Work Order has been Completed at Levski: \" [3] to queue.").unwrap();
+        }
         drop(file);
         let (_, accepted) = ingest(&mut db, &path, true, &mut injuries).unwrap();
         assert_eq!(accepted, Some(1));
+        let complete: i64 = db
+            .query_row(
+                "SELECT SUM(n) FROM refinery_done WHERE station='Levski'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(complete, 1);
         let (_, unchanged) = ingest(&mut db, &path, true, &mut injuries).unwrap();
         assert_eq!(unchanged, None);
         let mut restarted = crate::injuries::Injuries::default();
-        assert_eq!(ingest(&mut db, &path, true, &mut restarted).unwrap().1, None);
+        assert_eq!(
+            ingest(&mut db, &path, true, &mut restarted).unwrap().1,
+            None
+        );
         let archive = dir.join("Game Build(1234).log");
         fs::copy(&path, &archive).unwrap();
         import(&mut db, &archive, false).unwrap();
         import(&mut db, &archive, false).unwrap();
-        assert_eq!(count(&db), 2);
+        assert_eq!(count(&db), 3);
+        let rows = |db: &Connection| {
+            db.query_row(
+            "SELECT count(*) FROM events e JOIN refinery_done d ON d.at=e.at AND d.station=e.title
+             WHERE e.kind='refinery' AND e.mission='' AND e.delta IS NULL AND e.session=? AND d.n=1",
+            [&s.started], |r|r.get::<_,usize>(0)).unwrap()
+        };
+        assert_eq!(rows(&db), 1);
+        // A restart backfills old recorded notices without creating duplicates.
+        db.execute("DELETE FROM events WHERE kind='refinery'", [])
+            .unwrap();
+        drop(db);
+        let mut db = open(&dir, Channel::Ptu).unwrap();
+        assert_eq!(rows(&db), 1);
+        let other = dir.join("Game Older.log");
+        fs::write(&other,"<2025-12-01T10:00:00.000Z> Build(1234)\n<2025-12-01T10:01:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification \"3 Refinery Work Orders have been Completed at Levski: \" [3] to queue.\n").unwrap();
+        import(&mut db, &other, false).unwrap();
+        import(&mut db, &other, false).unwrap();
+        assert_eq!(count(&db), 4);
+        assert_eq!(
+            db.query_row(
+                "SELECT n FROM refinery_done WHERE at LIKE '2025-%'",
+                [],
+                |r| r.get::<_, usize>(0)
+            )
+            .unwrap(),
+            3
+        );
         record(
             &db,
             &s,
@@ -648,7 +774,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(count(&db), 3);
+        assert_eq!(count(&db), 5);
         assert_eq!(count(&open(&dir, Channel::Live).unwrap()), 0);
         drop(db);
         fs::remove_dir_all(&dir).unwrap()

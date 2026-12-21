@@ -1,6 +1,6 @@
 [package]
 name = "sc-flight-companion"
-version = "1.2.0"
+version = "1.3.0"
 edition = "2021"
 publish = false
 build = "build.rs"
@@ -9,6 +9,8 @@ build = "build.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+png = "0.18"
+windows = { version = "0.62", features = ["Media_Ocr","Graphics_Imaging","Storage_Streams","Globalization","Win32_System_WinRT"] }
 flate2 = "1"
 tempfile = "3"
 httpdate = "1"

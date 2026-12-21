@@ -11,6 +11,8 @@ mod location;
 mod maintenance;
 mod updates;
 mod mining;
+mod scanner;
+mod overlay;
 mod mission;
 mod outfit;
 mod panel;
@@ -91,6 +93,10 @@ fn main() {
             blueprints::blueprints,
             blueprints::blueprint_detail,
             mining::mining,
+            scanner::scan_game,
+            overlay::show_alert,
+            overlay::dismiss_alert,
+            journal::refinery_events,
             mission::mission_info,
             mission::objective_texts,
             journal::journal,

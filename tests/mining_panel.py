@@ -10,8 +10,8 @@ from assist_feedback import STUB
 MINING = r"""
 const original = __TAURI__.core.invoke;
 window.loads = [];
-const ore = (name, base, rocks, provider) => ({
-  provider, name, mode: 'SpaceShip_Mineables', base, rocks, rs: base * rocks
+const ore = (name, base, rocks, provider, tier='primary') => ({
+  provider, name, mode: 'SpaceShip_Mineables', base, rocks, rs: base * rocks, tier
 });
 __TAURI__.core.invoke = async (method, args) => {
   if (method === 'last_place') return window.logHint || null;
@@ -21,7 +21,11 @@ __TAURI__.core.invoke = async (method, args) => {
     build: args.expected,
     deposits: [
       ore('Torite (Ore)', 3900, 1, 'a'), ore('Torite (Ore)', 3900, 3, 'a'),
-      ore('Torite (Ore)', 3900, 2, 'b'), ore('Gold (Ore)', 3900, 1, 'b')
+      ore('Torite (Ore)', 3900, 2, 'b'), ore('Gold (Ore)', 3900, 1, 'b', 'low'),
+      ore('Gold (Ore)', 3200, 1, 'b', 'substantial'), ore('Gold (Ore)', 3200, 2, 'b', 'substantial'),
+      ore('Gold (Ore)', 3570, 1, 'b', 'low'), ore('Gold (Ore)', 3585, 1, 'a'),
+      ore('Borase (Ore)', 3600, 1, 'b', 'low'), ore('Ice (Raw)', 4300, 1, 'b'),
+      ore('Tungsten (Ore)', 3400, 1, 'b', 'substantial')
     ],
     sites: [
       {provider:'a', record:'StarMapObject.A', name:'Levski', system:'Nyx', relation:'nearby'},
@@ -52,7 +56,52 @@ def main():
             }""", timeout=2500)
 
         tap("Mining")
-        expect(page.locator(".mineOre")).to_have_count(2)
+        ore_names = page.locator(".mineOreHead strong")
+        expect(ore_names).to_have_text(["Borase", "Gold", "Ice", "Torite", "Tungsten"])
+        gold = page.get_by_role("button", name="Gold · Ship")
+        expect(gold.locator('[data-tier=low]')).to_have_count(2)
+        expect(gold.locator('[data-tier=substantial]')).to_have_count(2)
+        expect(gold.locator('[data-tier=primary]')).to_have_count(1)
+        tap("Primary only")
+        expect(gold).to_contain_text("3585")
+        expect(gold).not_to_contain_text("3200")
+        tap("Gold · Ship")
+        expect(page.locator(".mineGrid button")).to_have_count(1)
+        expect(page.locator(".mineSites .minePlace")).to_contain_text(["Levski"])
+        tap("‹  Back")
+        tap("Primary only")
+        tap("Gold · Ship")
+        expect(page.locator(".mineGrid [data-tier=low]")).to_have_count(2)
+        assert page.locator(".mineGrid").evaluate("el=>el.offsetHeight===141&&el.firstChild.offsetHeight===33")
+        # A tap on the multiple selects the family, not just one cell.
+        rows = page.locator(".mineGrid button")
+        expect(rows).to_have_count(4)
+        multi = page.get_by_role("button", name="RS 3200", exact=True)
+        multi.locator("span").nth(1).evaluate("""e=>{
+          const r=e.getBoundingClientRect(),x=(r.x+r.width/2)/innerWidth,y=(r.y+r.height/2)/innerHeight
+          window.panelTap(1,true,x,y);window.panelTap(1,false,x,y)
+        }""")
+        expect(multi).to_have_attribute("aria-pressed","true")
+        places=page.locator(".mineSites .minePlace")
+        expect(places).to_contain_text(["Moon"])
+        tap("RS 3570")
+        expect(page.locator(".mineGrid .selected")).to_have_count(2)
+        expect(places).to_have_count(1)
+        tap("RS 3585")
+        expect(places).to_contain_text(["Moon","Levski"])
+        tap("Find site")
+        expect(page.locator(".mineSuggestions .minePlace")).to_have_count(2)
+        tap("Cancel search")
+        tap("Nyx")
+        expect(page.locator(".mineGrid .selected")).to_have_count(3)
+        tap("RS 3200")
+        tap("RS 3570")
+        expect(places).to_contain_text(["Levski"])
+        tap("RS 3585")
+        expect(places).to_have_count(2)
+        expect(page.locator(".mineGrid .selected")).to_have_count(0)
+        tap("All systems")
+        tap("‹  Back")
         tap("Search ore or RS")
         board = page.locator("#mine .mineKeys")
         expect(board).to_have_attribute("data-layout", "azerty")
@@ -80,6 +129,10 @@ def main():
             tap(char)
         tap("Show matches  ·  2")
         expect(page.locator(".mineRsLine .hit")).to_have_count(2)
+        tap("Primary only")
+        expect(page.locator(".mineRsLine .hit")).to_have_count(1)
+        expect(gold).to_have_count(0)
+        tap("Primary only")
         tap("Torite · Ship")
         expect(page.locator(".minePlace")).to_have_count(1)
         tap("Nyx")
@@ -87,15 +140,29 @@ def main():
         expect(page.locator(".minePlace")).to_have_count(1)
         expect(page.locator(".minePlace")).to_contain_text("Levski")
         tap("All systems")
-        tap("RS 7800 ×2")
-        expect(page.locator(".minePlace")).to_contain_text("Moon")
+        tap("RS 3900")
+        expect(page.locator(".minePlace")).to_contain_text(["Moon","Levski"])
+        tap("RS 3900")
+        expect(page.locator(".minePlace")).to_contain_text(["Moon","Levski"])
         tap("‹  Back")
         tap("Near me")
         expect(page.locator(".mineHelp")).to_contain_text("Nyx only")
+        tap("Moon")
+        expect(ore_names).to_have_text(["Borase", "Gold", "Ice", "Torite", "Tungsten"])
+        tap("Primary only")
+        expect(ore_names).to_have_text(["Ice", "Torite"])
+        expect(page.locator(".mineArea")).to_contain_text("Moon")
+        expect(gold).to_have_count(0)
+        tap("Near me")
         tap("Levski")
-        expect(page.locator(".mineOre")).to_have_count(1)
-        expect(page.locator(".mineOre")).to_contain_text("11700")
-        expect(page.locator(".mineOre")).not_to_contain_text("7800")
+        expect(page.locator(".minePrimary")).to_have_attribute("aria-pressed","true")
+        expect(gold).to_contain_text("3585")
+        expect(page.locator(".mineOre")).to_have_count(2)
+        tap("Primary only")
+        torite = page.get_by_role("button", name="Torite · Ship")
+        expect(torite).to_contain_text("11700")
+        expect(torite.locator("[data-estimated]")).to_contain_text("7800")
+        expect(torite).not_to_contain_text("15600")
         expect(page.locator("#tabStrip button")).to_have_count(6)
         expect(page.locator("#connectionPanel")).to_be_hidden()
         tap("Toggle connection panel")
@@ -129,6 +196,39 @@ def main():
         page.wait_for_timeout(350)
         tap("Near me")
         expect(page.locator(".mineArea")).to_contain_text("Moon")
+        # Gold is primary elsewhere and has two local grades. Use the best local one.
+        nearby = ["Ice", "Torite", "Gold", "Tungsten", "Borase"]
+        expect(ore_names).to_have_text(nearby)
+        def place(*nodes):
+            page.evaluate("nodes => sample.frame.actor.state.location.hierarchy=nodes", list(nodes))
+            page.wait_for_timeout(350)
+
+        nyx = {"id":"NyxSolarSystem","display_name":"Nyx System"}
+        place(nyx)
+        tap("Near me")
+        expect(page.locator(".mineArea")).to_contain_text("Moon")
+        expect(page.locator(".mineCaption")).to_contain_text("Last known area")
+        expect(ore_names).to_have_text(nearby)
+        tap("Choose area")
+        tap("Levski")
+        tap("Near me")
+        expect(page.locator(".mineArea")).to_contain_text("Moon")
+        place(nyx, {"id":"A","display_name":"Levski"})
+        tap("Near me")
+        expect(page.locator(".mineArea")).to_contain_text("Levski")
+        expect(page.locator(".mineCaption")).not_to_contain_text("Last known area")
+        place({"id":"PyroSolarSystem","display_name":"Pyro System"})
+        tap("Near me")
+        expect(page.locator(".mineHelp").first).to_contain_text("Pyro only")
+        tap("Cancel search")
+        assert page.evaluate("loads") == ["LIVE"]
+        page.reload()
+        tap("Mining")
+        expect(page.locator(".mineOre")).to_have_count(5)
+        place(nyx)
+        tap("Near me")
+        expect(page.locator(".mineArea")).to_contain_text("Levski")
+        expect(page.locator(".mineCaption")).to_contain_text("Last known area")
         page.evaluate("sample.game_build = 'mismatched'")
         expect(page.locator("#mine")).to_contain_text("Update the LIVE catalogue")
         expect(page.locator(".mineOre")).to_have_count(0)

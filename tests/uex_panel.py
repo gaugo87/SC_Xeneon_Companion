@@ -70,7 +70,7 @@ def main():
         assert abs(original["width"] - 2560 * .45) < 1
         assert abs(original["x"] + original["width"] - 2560 * .735) < 1
         click = lambda name: p.get_by_text(name, exact=True).last.click()
-        p.locator("#mine .mineReturn .navLink").last.click()
+        p.locator("#mine .mineReturn .navLink", has_text="UEX · Prices").click()
         expect(p.locator(".uxLine")).to_contain_text(["Levski"])
         click("Refined")
         expect(p.locator(".uxLine strong")).to_have_text(["Station 2", "Station 1", "Station 0"])

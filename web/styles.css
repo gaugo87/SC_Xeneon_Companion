@@ -263,6 +263,12 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 .mineSearch .mineInput{justify-content:flex-start;flex:1}
 .mineInput svg{color:var(--aqua);height:24rem;width:24rem;flex-shrink:0}
 :is(#mine,#plans) .mineNearby{color:var(--aqua);width:139rem;font-size:21rem}
+#mine{--primary-ore:#d3a6ff}
+#mine .minePrimary{font-size:18rem;white-space:nowrap;flex-shrink:0;gap:8rem}
+#mine .minePrimary:after{content:"";order:-1;width:11rem;height:11rem;transform:rotate(45deg);border:2rem solid var(--primary-ore)}
+#mine .minePrimary.selected{color:#f2e7ff;background:var(--primary-ore)}
+#mine .minePrimary.selected:before{background:linear-gradient(145deg,#412761,#211d42)}
+#mine .minePrimary.selected:after{background:var(--primary-ore);box-shadow:0 0 8rem #b581feb3}
 :is(#mine,#plans) .mineClear,.mineTyping button{width:55rem;font-size:26rem}
 .mineFilters .mineArea{flex:1;justify-content:flex-start;display:block;text-align:left}
 :is(#mine,#plans) .mineFilters button{height:46rem;font-size:19rem}
@@ -278,7 +284,7 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 .mineOreHead small{border-left:1rem solid #4d7186;padding-left:10rem}
 .mineOreHead em{margin-left:auto;font-style:normal;color:var(--steel);font-size:16rem}
 .mineRsLine{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));font-size:19rem;line-height:28rem;gap:0;letter-spacing:0;text-align:left}
-.mineGrid.shipTable,.mineRsLine.shipTable{grid-template-columns:repeat(6,minmax(0,1fr))}
+.mineRsLine.shipTable{grid-template-columns:repeat(6,minmax(0,1fr))}
 .mineRsLine .muted{opacity:.52;text-indent:24rem}
 .mineGrid .blankRS{background:#18344c44;display:grid;place-items:center;color:#537b9a}
 :is(#mine,#plans) .mineFind{font-size:17rem;height:40rem;min-width:126rem;color:var(--aqua)}
@@ -290,8 +296,10 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 #mine .siteCaption strong{font-size:15rem;letter-spacing:1rem}
 #mine .siteCaption .mineFind{min-width:auto}
 #mine .mineArea.selected{color:var(--aqua)}
-:is(#mine,#plans) .mineSites{gap:4rem}
-:is(#mine,#plans) .mineSites .minePlace{height:49rem}
+#mine:has(.mineGrid){gap:6rem}
+#mine .mineGrid{gap:3rem 4rem}
+#mine .mineSites{gap:3rem}
+#mine .mineSites .minePlace{height:38rem}
 .minePickTools button{max-width:100%}
 :is(#mine,#plans) .minePickTools button:not(:last-child){flex-shrink:0}
 :is(#mine,#plans) .minePickTools button:last-child{display:block;text-overflow:ellipsis}
@@ -300,18 +308,28 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 .minePickTools .mineHelp{margin:auto}
 
 :is(#mine,#plans) .mineRsLine small{font-size:14rem;color:#79aac9}
-:is(#mine,#plans) .mineRsLine .hit,:is(#mine,#plans) .mineRsLine .hit small{color:var(--gold)}
+#mine [data-tier=primary]{color:var(--primary-ore)}
+#mine [data-tier=substantial]{color:#79d4ff}
+#mine [data-tier=low]{color:#aab4bf}
+#mine [data-tier] small{color:inherit;opacity:.88}
+#mine [data-estimated] small{text-decoration:underline dotted;text-underline-offset:3rem}
+#mine .mineRsLine .hit{text-decoration:underline var(--gold) 2rem;text-underline-offset:3rem}
 .mineNote,.mineHelp{text-align:center;font-size:17rem;letter-spacing:.3rem;color:var(--steel);height:22rem}
 :is(#mine,#plans) p{font-size:20rem;color:var(--steel);text-align:center;margin:15rem auto}
 .mineEmpty{margin:auto;display:grid;gap:12rem}
 .mineReturn strong{margin-left:7rem}
 .mineReturn small{margin-left:auto}
 :is(#mine,#plans) .mineReturn button{width:103rem}
-.mineGrid,.mineKeys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5rem}
-:is(#mine,#plans) .mineGrid button{flex-direction:column;line-height:1;height:52rem;gap:4rem;font-size:20rem}
-:is(#mine,#plans) .mineGrid small{font-size:15rem}
-:is(#mine,#plans) .mineGrid .selected,:is(#mine,#plans) .mineGrid .selected small{color:var(--gold)}
+.mineGrid,.mineKeys{display:grid;gap:5rem}
+#mine .mineGrid{grid-template-columns:minmax(0,1fr)}
+#mine .mineGrid button{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:33rem;height:auto;gap:0;line-height:1;padding:0 3rem;font-size:19rem}
+#mine .mineGrid.shipTable button{grid-template-columns:repeat(6,minmax(0,1fr))}
+#mine .mineGrid button span{display:flex;align-items:center;justify-content:center;gap:6rem;height:22rem}
+#mine .mineGrid button span+span{border-left:1rem solid #2a4960}
+#mine .mineGrid .selected span+span{border-color:#665537}
+#mine .mineGrid small{font-size:14rem}
 :is(#mine,#plans) .mineGrid .selected{background:var(--gold)}
+#mine .mineGrid .selected:before{background:#262a34}
 :is(#mine,#plans) .minePlace{justify-content:flex-start;height:51rem}
 :is(#mine,#plans) .minePlace small{margin-left:auto;max-width:49%;overflow:hidden;text-overflow:ellipsis;flex:none}
 .mineTyping span{flex:1;text-align:center;letter-spacing:1rem;color:var(--aqua)}
@@ -709,7 +727,8 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 .repTag{max-width:38%;overflow:hidden;text-overflow:ellipsis;flex:none}
 .planTag{flex:none;color:var(--aqua);background:#3ae4ff14;border-color:#50dfff52}
 #missions h2 .rewardTag{display:inline-block;vertical-align:middle;margin-left:8rem;font-size:18rem;line-height:23rem;max-width:100%}
-.completed .jrMeta b,.wallet .jrMeta b{color:#8ce4c5}
+.completed .jrMeta b,.wallet .jrMeta b,.refinery .jrMeta b{color:#8ce4c5}
+#journal .jrRow.refinery{border-left-color:#8ce4c5}
 :is(.abandoned,.failed) .jrMeta b{color:#ffa396}
 .blueprint .jrMeta b{color:var(--gold)}
 .jrNote{color:var(--steel);font-size:17rem}
@@ -1342,3 +1361,54 @@ header #voiceTalk svg{width:104rem;height:61rem}
 #market .uxIntro .uxCargo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #market .uxBody:has(.uxDetail) .uxIntro .uxLink{height:39rem}
 #market .uxQuery{max-width:100%}
+
+/* HUD effects are clipped to the central hologram, below the instruments. */
+#shipPulse{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#shipPulse.incoming{background:radial-gradient(ellipse at center,#ff303000 28%,#ed193443 66%,#ff293573 97%);box-shadow:inset 0 0 36rem #ff303f7a;animation:threatGlow 1.15s ease-in-out infinite alternate}
+@keyframes threatGlow{from{opacity:.42}to{opacity:1}}
+#shipPulse>*{display:none}
+#shipPulse.echo i{display:block;position:absolute;inset:-9% -8%;background:radial-gradient(ellipse closest-side,transparent 55%,#ffaa280e 68%,#ffab304d 86%,#ffbe4275 94%,#ffcf6d 97.7%,#ffb1348c 98.5%,transparent 100%);animation:radarWave 1.16s cubic-bezier(.15,.55,.42,1) both}
+#shipPulse.echo i+i{animation-delay:.34s}
+#shipPulse.echo b{display:block;position:absolute;top:3%;left:50%;transform:translateX(-50%);color:#ffd37c;font-size:17rem;line-height:28rem;letter-spacing:2rem;text-transform:uppercase;background:linear-gradient(90deg,transparent,#321e0cdd 18% 82%,transparent);padding-inline:38rem;white-space:nowrap;animation:radarText 1.5s both}
+@keyframes radarWave{0%{transform:scale(.15);opacity:0}18%{opacity:1}55%{opacity:.93}100%{transform:scale(1);opacity:0}}
+@keyframes radarText{0%,100%{opacity:0}9%,78%{opacity:1}}
+@media(prefers-reduced-motion:reduce){#shipPulse.incoming,#shipPulse.echo i,#shipPulse.echo b{animation:none}#shipPulse.echo i+i{display:none}}
+#root #mine .mineReturn .oreLink{width:auto;font-size:17rem;gap:4rem;padding-inline:4rem}
+#mine .oreLink svg:first-child{display:none}
+#mine .mineReturn{gap:6rem}
+#root #mine .oreSelect{min-width:0}
+#scanNotice{position:absolute;z-index:20;pointer-events:none;right:26rem;top:65rem;width:420rem;display:grid;gap:4rem;padding:13rem 20rem;color:#7bf0c8;background:linear-gradient(100deg,#12324b,#091928fa);border-left:4rem solid currentColor;box-shadow:0 6rem 22rem #02081380;font-size:22rem}
+#scanNotice.ore{color:#e2afff}
+#scanNotice.ore strong{font-size:23rem;line-height:1.15}
+#scanNotice.ore small{color:#c6e4f9;font-size:17rem;line-height:1.15;letter-spacing:.7rem}
+#scanNotice.ore span{color:#9dd4ff}
+#scanNotice span{color:#d3e6fa;font-size:18rem}
+#market .uxNav{gap:4rem}
+#market .uxNav .uxTab{gap:6rem;font-size:18rem;padding:0 3rem}
+#market .uxNav:has(.uxBack) .uxIcon{display:none}
+.uxYieldTitle{padding-inline:20rem;color:var(--aqua);font-size:18rem}
+.uxYield{display:grid;grid-template-columns:1fr 100rem 155rem 88rem;align-items:center;padding:0 8rem;gap:8rem}
+.uxYield:not(.uxHeader){height:48rem;border-bottom:1rem solid #28546b;font-size:19rem}
+.uxYield span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uxYield>*:nth-last-child(-n+2){justify-self:end}
+.uxYield .gain{color:#75edcd}.uxYield .loss{color:#ffaf7c}
+#openNotifications,#openScans,#alertBack{order:2;height:34px;margin-left:10px;font-size:16px;color:#90f4ff}
+#rfPrefs h3{margin:14px 0 10px}
+#rfPrefs p{color:#a1c3de;font-size:16px;line-height:1.35;margin:10px 0}
+#rfPrefs button{font-size:16px;white-space:normal;line-height:1.1}
+#rfBack{order:2;margin-left:10px}
+#rfSize,#rfHint{font-size:15px;margin-left:10px;color:var(--aqua)}
+#rfPreviewBox,#alertArea{position:relative;width:100%;background:#081528;outline:1px solid #305574;margin-block:12px;touch-action:none;user-select:none;overflow:hidden}
+#rfImage{display:block;width:100%;pointer-events:none}
+#scanRect{position:absolute;border:2px solid #5aeaff;background:#35b6d02a;box-shadow:0 0 0 1000px #0007;cursor:move}
+#scanRect i{position:absolute;right:-6px;bottom:-6px;width:16px;height:16px;background:#a0f4ff;cursor:nwse-resize}
+#alertArea{height:140px;background:radial-gradient(ellipse,#163554,#061325)}
+#alertMarker{position:absolute;cursor:move;padding:9px 16px;font-size:15px;color:#96f4ff;background:#10304a;border-left:3px solid currentColor;white-space:nowrap}
+
+#preferences h3:first-child button{margin-left:7px;padding:0 8px}
+#preferences h3:first-child{letter-spacing:1px;flex-wrap:wrap;row-gap:5px}
+#alertPrefs h3{margin:8px 0}
+#alertPrefs .pref{height:56px;margin:0 0 5px}
+#alertPrefs .pref small{margin-top:3px}
+#alertPrefs #alertArea{height:122px}
+#alertPrefs #alertHint{color:var(--amber)}
