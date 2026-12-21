@@ -44,6 +44,11 @@ jobs:
           if ($version -notmatch '^\d+\.\d+\.\d+$' -or $version -ne $tauri.version) {
             throw 'Cargo and Tauri must use the same major.minor.patch version'
           }
+          $notes = "docs/releases/$version.md"
+          if (!(Test-Path -LiteralPath $notes -PathType Leaf) -or
+              !(Select-String -LiteralPath $notes -Pattern '^-\s+\S' -Quiet)) {
+            throw "Add a short list of changes to $notes before publishing"
+          }
           $protoc = python -c "import pathlib, sysconfig; print(pathlib.Path(sysconfig.get_path('purelib')) / 'protoc/data/bin/protoc.exe')"
           if (!(Test-Path -LiteralPath $protoc -PathType Leaf)) { throw 'Missing protoc.exe' }
           "PROTOC=$protoc" >> $env:GITHUB_ENV
@@ -62,9 +67,10 @@ jobs:
           if ($file.VersionInfo.ProductVersion -ne $env:APP_VERSION) { throw 'Incorrect installer version' }
           $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           [IO.File]::WriteAllText("$($file.FullName).sha256", "$hash  $($file.Name)`n", [Text.Encoding]::ASCII)
+          Copy-Item -LiteralPath "docs/releases/$env:APP_VERSION.md" -Destination (Join-Path $out "$($file.BaseName).md")
       - name: Check for changes to tracked sources
         run: git diff --exit-code
-      - name: Save verified installer and checksum
+      - name: Save verified installer, checksum and release notes
         if: matrix.task == 'installer'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -114,9 +120,9 @@ jobs:
             echo "::error::Tag $tag already exists without a published release. Check the tag before retrying."
             exit 1
           fi
-          notes="**SC Xeneon Companion** is a standalone Windows dashboard that fits the CORSAIR XENEON EDGE automatically and works independently of iCUE.
-
-          Your PC generates all 3D views of outfits, ships, ground vehicles and powered suits from your installed Star Citizen files. The installer includes the rendering tools. Game assets stay on your PC.
+          changes="${exe%.exe}.md"
+          test -s "$changes"
+          notes="$(cat "$changes")
 
           ### Install on Windows x64
           1. Download **$exe** and the matching checksum below.

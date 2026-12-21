@@ -69,9 +69,11 @@ The [offline check](../installer/Test-Runtime.ps1) runs with a temporary profile
 
 ## GitHub Releases
 
-The [Windows workflow](../.github/workflows/checks.yml) runs tests and builds the x64 installer in parallel on pull requests and on every push to `main`. A newer push to the same branch cancels a build still in progress. The **windows-x64** artifact contains the verified installer and a SHA-256 checksum for seven days.
+The [Windows workflow](../.github/workflows/checks.yml) runs tests and builds the x64 installer in parallel on pull requests and on every push to `main`. A newer push to the same branch cancels a build still in progress. The **windows-x64** artifact contains the verified installer, its SHA-256 checksum and the release notes for seven days.
 
-To publish a new version, update the package version in `src-tauri/Cargo.toml`, the matching application entry in `src-tauri/Cargo.lock` and the version in `src-tauri/tauri.conf.json`. Use the same `major.minor.patch` value in all three files. Push the change to `main` and let the workflow create the tag.
+To publish a new version, update the package version in `src-tauri/Cargo.toml`, the matching application entry in `src-tauri/Cargo.lock` and the version in `src-tauri/tauri.conf.json`. Use the same `major.minor.patch` value in all three files.
+
+Add `docs/releases/<version>.md` with one to three short bullets in English about changes players will notice. See [the 1.2.0 notes](releases/1.2.0.md) for an example. The workflow checks for at least one bullet and adds installation instructions and guide links automatically. Push the changes to `main` and let the workflow create the tag.
 
 After both Windows jobs pass, a separate job on `main` verifies the checksum and creates a [GitHub release](https://github.com/gaugo87/SC_Xeneon_Companion/releases) with the tag `v<version>` on the tested commit. Only that job can write to the repository. Pull requests cannot publish releases. The workflow leaves existing releases intact and stops if it finds an unpublished tag or draft for that version.
 
