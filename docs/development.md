@@ -41,6 +41,8 @@ Close the companion from the system tray before replacing the installed executab
 
 To compile without deploying, use `.\Desktop.ps1 -Release -BuildOnly`. See [Local catalogues](catalogues.md) for extraction options.
 
+For a local test build, use `.\Desktop.ps1 -Release -Destination .\outputs\preview` and keep the resulting files together. The Windows x64 GNU build requires `WebView2Loader.dll` beside the executable, even when the dashboard starts hidden. The script copies the matching loader from the locked dependency. The MSVC build links it statically. If a local GNU build reports a missing loader, rerun the deployment step with the companion closed.
+
 ## Optional tests with local data
 
 These tests read already extracted catalogues. Run them on a development PC with the corresponding game data. GitHub Actions skips these tests.

@@ -93,9 +93,20 @@ try {
     $flags = @('--locked','--manifest-path',"$rust\Cargo.toml")
     $profile = 'debug'
     if ($Release) { $flags += '--release'; $profile = 'release' }
-    $metadata = & cargo metadata --format-version 1 --filter-platform ((rustc -vV | Select-String '^host: ').Line.Substring(6)) --locked --manifest-path "$rust\Cargo.toml"
+    $hostTriple = (rustc -vV | Select-String '^host: ').Line.Substring(6)
+    $metadata = & cargo metadata --format-version 1 --filter-platform $hostTriple --locked --manifest-path "$rust\Cargo.toml"
     if ($LASTEXITCODE -ne 0) { throw 'SDK dependency metadata unavailable' }
-    $sdkPackage = ($metadata | ConvertFrom-Json).packages | Where-Object name -eq 'sc-telemetry-proto' | Select-Object -First 1
+    $packages = ($metadata | ConvertFrom-Json).packages
+    $sdkPackage = $packages | Where-Object name -eq 'sc-telemetry-proto' | Select-Object -First 1
+    # MSVC links the loader statically. GNU needs the DLL from the locked
+    # dependency, even if Cargo reuses a cached build with a missing loader.
+    $loader = $null
+    if ($hostTriple -eq 'x86_64-pc-windows-gnu') {
+        $webview = @($packages | Where-Object name -eq 'webview2-com-sys')
+        if ($webview.Count -ne 1) { throw 'Cannot identify the x64 WebView2 loader dependency.' }
+        $loader = Join-Path (Split-Path -Parent $webview[0].manifest_path) 'x64\WebView2Loader.dll'
+        if (!(Test-Path -LiteralPath $loader -PathType Leaf)) { throw 'Missing x64 WebView2Loader.dll in the build dependencies.' }
+    }
     # Generate the descriptor next to the staged manifest. The same file is
     # embedded by tests and the application regardless of Cargo's OUT_DIR.
     $schemas = Join-Path (Split-Path -Parent $sdkPackage.manifest_path) 'proto'
@@ -111,6 +122,10 @@ try {
     if ($CatalogTests) { Invoke-DesktopBuildStep 'cargo' (@('test') + $flags + @('local_catalogues','--','--ignored')) }
     Invoke-DesktopBuildStep 'cargo' (@('build') + $flags)
     $exe = Join-Path $env:CARGO_TARGET_DIR "$profile\sc-flight-companion.exe"
+    if ($loader) {
+        Copy-DesktopSource $loader (Split-Path -Parent $exe)
+        if ($BuildOnly) { Write-Verbose 'Keep WebView2Loader.dll beside the executable. Use -Destination to stage both files.' }
+    }
     if ($BuildOnly) { Write-Output $exe; return }
     $app = if ($Destination) { [IO.Path]::GetFullPath($Destination) } else { Join-Path $root 'app' }
     $sdkDir = Join-Path $app 'licenses\starcitizen-sdk'
@@ -121,8 +136,7 @@ try {
     }
     Copy-DesktopSource (Join-Path $PSScriptRoot 'NOTICE.md') $app
     [IO.Directory]::CreateDirectory($app) | Out-Null
-    $loader = Join-Path $env:CARGO_TARGET_DIR "$profile\WebView2Loader.dll"
-    if (Test-Path -LiteralPath $loader) { Copy-DesktopSource $loader $app }
+    if ($loader) { Copy-DesktopSource $loader $app }
     $tools = Join-Path $app 'tools'
     [void][IO.Directory]::CreateDirectory((Join-Path $tools 'extractor'))
     foreach ($file in @('build.py','localization.py','outfits.py','pilot.py','gallery.py','pose.py','requirements.txt','Build.ps1','Update.ps1','Options.ps1','Companion.ps1')) {

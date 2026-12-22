@@ -220,9 +220,11 @@ The companion reads `Game.log` and available `logbackups/Game*.log` files. Event
 
 See the [Journal guide](docs/dashboard.md#journal) for the effects of changing accounts, reinstalling or resetting progress.
 
-### English game text and French mission briefs
+### Choose a separate language for mission briefs and objectives
 
-Under **Game translation**, select **Use MrKraken link** to fill in the direct URL for [StarStrings](https://github.com/MrKraken/StarStrings). You can enable automatic file checks for the current game build. In **Briefs & objectives**, choose a separate translation for the companion. For example, keep the game's enhanced English text while reading contracts in French. The [installation guide](docs/installation.md#translations) also covers restoring the original file.
+In **Briefs & objectives**, import a translation file or paste a direct link. You can play in English and read mission briefs and objectives in Spanish, French, German or any other language with a compatible translation file. The game text and the companion’s interface language stay as you set them.
+
+To change the text in Star Citizen itself, open **Game translation**. On LIVE, **Use MrKraken link** fills in the direct URL for [StarStrings](https://github.com/MrKraken/StarStrings). You can enable automatic file checks for the current game build. The [installation guide](docs/installation.md#translations) explains how to set up both translations and restore the original game file.
 
 ![Game translation settings with hourly updates and a separate Briefs and objectives tab](docs/images/game-translation.png)
 
