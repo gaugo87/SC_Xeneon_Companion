@@ -17,7 +17,7 @@ const many = Array.from({length:250}, (_,i) => ({
   tier:0, missions:0,standard:false,seconds:10
 }));
 __TAURI__.core.invoke = async (method,args) => {
-  if(method==='blueprints')return many;
+  if(method==='blueprints')return {patch:null,plans:many};
   if(method==='outfit'){
     window.outfitRequests++;
     if(window.waitForOutfit)return new Promise(resolve=>window.releaseOutfit=resolve);

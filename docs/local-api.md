@@ -14,12 +14,12 @@ $sc = Join-Path $env:LOCALAPPDATA 'SC Flight Companion\app\tools\Companion.ps1'
 & $sc inputs
 & $sc status status
 & $sc read actor.vitals -Json
-& $sc show new_blueprints -Json
+& $sc show blueprints -Json
 & $sc show ships Corsair -Json
 & $sc actions
 ```
 
-The **new_blueprints** view lists matched Journal receipts, newest first, with one entry per blueprint.
+Use `& $sc show new_blueprints -Json` to see additions since the previous game build catalogued on the same channel. The command returns the game version and a count, which can be zero. If the **New** button is hidden because there is no comparison yet, the command reports the view as unavailable.
 
 Read the search values from the operator. Select the relevant commands for the view you want to open.
 

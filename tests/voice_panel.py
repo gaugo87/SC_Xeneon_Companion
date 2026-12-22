@@ -82,7 +82,7 @@ def main():
               stock:{},energy:180,physical:156})),guns:{}}
           }
           const value=await previousInvoke(method,args)
-          if(method==='blueprints')value.push({...plan,id:'locked',name:'Not learned'})
+          if(method==='blueprints')value.plans.push({...plan,id:'locked',name:'Not learned',added:window.noBaseline?null:false})
           if(method==='mining'){
             const deposit=value.deposits[0]
             value.deposits=[{...deposit,provider:"t",tier:"primary"},
@@ -340,13 +340,19 @@ def main():
             expected={"Standard"} if args.get("query") else {"Standard","Test Drive"}
             assert owned["filter"]=="Owned" and set(owned["examples"])==expected,owned
         for args in [{"view":"new_blueprints"},{"view":"blueprints","query":"les nouveaux plans"},
-                     {"view":"blueprints","query":"mes derniers plans reçus"},
-                     {"view":"owned","query":"my recently received blueprints"}]:
+                     {"view":"blueprints","query":"les blueprints ajoutés dans la dernière mise à jour Star Citizen"}]:
             fresh=display({**args,"reply":"answer"})
             assert fresh["filter"]=="New" and fresh["examples"]==["Test Drive"],fresh
             expect(p.locator(".bpFilters .selected")).to_have_text("New")
         assert display({"view":"blueprints","reply":"answer"})["filter"]=="All"
         expect(p.locator(".bpFilters .selected")).to_have_text("All")
+        p.evaluate("window.noBaseline=true;sample.builds[0]=sample.game_build='42'")
+        expect(p.locator(".bpFilters button")).to_have_count(3)
+        unavailable=display({"view":"new_blueprints","reply":"answer"})
+        assert not unavailable["shown"] and unavailable["comparisonAvailable"] is False,unavailable
+        expect(p.locator(".bpFilters .selected")).to_have_text("All")
+        p.evaluate("window.noBaseline=false;sample.builds[0]=sample.game_build='1'")
+        expect(p.locator(".bpFilters button")).to_have_count(4)
         route={"view":"routes","ship":"C2","query":"Levski"}
         assert display({**route,"budget":500000,"to":"TDD Area 18"})=={"shown":True}
         expect(p.locator("button.uxRoute .uxGross")).to_have_text("+154,639")

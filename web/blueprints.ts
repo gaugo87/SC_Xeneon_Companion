@@ -1,5 +1,5 @@
 namespace Blueprints {
-  type Plan={id:string,tier:number,name:string,product:string,seconds:number|null,missions:number,standard:boolean}
+  type Plan={id:string,tier:number,name:string,product:string,seconds:number|null,missions:number,standard:boolean,added?:boolean|null}
   type Entry=Plan&{label:string,search:string,alt:string}
   export type Material={name:string,quantity:number|null,unit:string,quality:number|null,optional:boolean,choice:number|null}
   type Mission={title:string,giver:string,variants:number,rank:string|null,pool:number|null,once:boolean}
@@ -9,6 +9,7 @@ namespace Blueprints {
   const decimal=(n:number|null)=>n==null?"—":n.toLocaleString("en-US",{maximumFractionDigits:6})
   const countText=(n:number)=>n+" mission"+(n===1?"":"s")
   let context="",channel:Channel="PTU",expected="",epoch=0
+  let patch="",additions:Entry[]|undefined
   let entries:Entry[]|undefined, selected:Entry|undefined, detail:Detail|undefined
   let choosing=false,error="",query="",filter="All",draft=""
   let mode:"list"|"search"|"recipe"|"missions"|"unmatched"|"craft"="list"
@@ -22,7 +23,6 @@ namespace Blueprints {
     .replace(/^neutrino racing (flight suit|helmet) (\w+)$/,"$2 racing $1")
   const byName=new Map<string,Entry|null>()
   const owned=new Set<Entry>()
-  const recent=new Set<Entry>()
   let logged:string[]=[],unmatched:string[]=[],historyStatus=""
   function indexNames(){
     byName.clear()
@@ -37,26 +37,24 @@ namespace Blueprints {
     updateOwned()
   }
   function updateOwned(){
-    owned.clear();recent.clear()
+    owned.clear()
     for(const p of entries??[])if(p.standard)owned.add(p)
     unmatched=[]
     for(const raw of logged){
       const title=GameText.label(raw)
       const entry=byName.get(titleKey(title))
-      if(entry){owned.add(entry);recent.add(entry)}
+      if(entry)owned.add(entry)
       else unmatched.push(title)
     }
   }
   export function logsChanged(ch:Channel,names:ReadonlySet<string>,status:string){
     if(ch!==channel)return
-    const newestFirst=[...names]
-    const changed=newestFirst.length!==logged.length||newestFirst.some((name,i)=>name!==logged[i])
-    const redraw=changed||(status!==historyStatus&&(filter==="Owned"||filter==="New"))
+    const changed=names.size!==logged.length||logged.some(name=>!names.has(name))
+    const redraw=changed||(status!==historyStatus&&filter==="Owned")
     historyStatus=status
     if(changed){
-      logged=newestFirst
+      logged=[...names]
       updateOwned()
-      if(filter==="New")PanelScroll.forget("Blueprints","Plan suggestions")
     }
     if(redraw&&entries)draw()
   }
@@ -66,15 +64,17 @@ namespace Blueprints {
     link={id,tier}
     LeftPanel.show("plans")
   }
-  export async function displayed(){
+  export async function displayed(requested=filter){
     for(let i=0;i<36&&!get("plans").hidden&&(!entries||link||selected&&!detail)&&!error;i++){
       await new Promise(resolve=>setTimeout(resolve,80))
     }
     if(get("plans").hidden||!entries||error)return {shown:false,status:error||"Unavailable"}
     if(selected&&detail)return {shown:true,recipe:selected.label,materials:detail.materials.slice(0,12),
       incomplete:detail.incomplete||detail.materials.length>12,possibleMissions:detail.sources.length}
+    if(requested==="New"&&!additions)return {shown:false,filter:requested,patch,comparisonAvailable:false,status:tr(noBaseline)}
     const found=matches(query)
-    return {shown:true,filter,count:found.length,examples:found.slice(0,6).map(p=>p.label)}
+    const result={shown:true,filter,count:found.length,examples:found.slice(0,6).map(p=>p.label)}
+    return filter==="New"?{...result,patch,comparisonAvailable:true}:result
   }
   export async function spokenName(value:string){
     if(!entries&&expected&&!error&&!loading)await loadIndex()
@@ -85,8 +85,8 @@ namespace Blueprints {
   export function filtered(which:"Owned"|"New",name:string){
     selected=undefined;link=undefined;detail=undefined;choosing=false;mode="list"
     filter=which;query=name
-    if(which==="New")PanelScroll.forget("Blueprints")
     LeftPanel.show("plans")
+    return displayed(which)
   }
   export function navigate(name:string){
     if(name){openLogged(name);return}
@@ -152,8 +152,9 @@ namespace Blueprints {
     const next=ch+"/"+build+"/"+mismatch
     if(next===context)return
     if(channel!==ch){logged=[];historyStatus=""}
-    byName.clear();owned.clear();recent.clear();unmatched=[]
+    byName.clear();owned.clear();unmatched=[]
     context=next;channel=ch;expected=build??""
+    patch="";additions=undefined
     epoch++;loading=false;link=undefined;entries=undefined;selected=undefined;detail=undefined;simulation=undefined
     PanelScroll.forget("Blueprints","Plan suggestions","Rewards","Materials")
     mode="list";choosing=false;query="";filter="All";draft=""
@@ -164,10 +165,12 @@ namespace Blueprints {
     const token=++epoch
     loading=true
     try{
-      const data=await invoke<Plan[]>("blueprints",{channel,expected})
+      const data=await invoke<{plans:Plan[],patch:string|null}>("blueprints",{channel,expected})
       if(token!==epoch)return
-      if(!data.length)throw Error()
-      entries=prepare(data)
+      if(!data.plans.length)throw Error()
+      entries=prepare(data.plans)
+      patch=data.patch??expected
+      additions=entries.some(p=>p.added!=null)?entries.filter(p=>p.added):undefined
       indexNames()
     }catch{if(token===epoch)error=tr("Blueprint catalogue unavailable")}
     finally{if(token===epoch){loading=false;draw()}}
@@ -189,12 +192,17 @@ namespace Blueprints {
     if(choosing||mode==="missions"||mode==="craft"){choosing=false;mode="recipe";draw();return}
     epoch++;selected=undefined;detail=undefined;mode="list";error="";draw()
   }
+  const noBaseline="No previous catalogue for this channel. Compare after the next game update."
+  function newCaption(n:number){
+    const label=n===1?tr("1 new blueprint in {version}"):tr("{n} new blueprints in {version}").replace("{n}",amount(n))
+    return label.replace("{version}",patch)
+  }
   function matches(text:string){
     const q=normalize(text)
-    const source=filter==="New"?[...recent]:entries??[]
-    const results=source.filter(p=>(filter!=="Missions"||p.missions>0)&&(filter!=="Owned"||owned.has(p))
+    const source=filter==="New"?additions:entries
+    const results=(source??[]).filter(p=>(filter!=="Missions"||p.missions>0)&&(filter!=="Owned"||owned.has(p))
       &&(!q||normalize(p.label).includes(q)||p.search.includes(q)))
-    if(q&&filter!=="New"){
+    if(q){
       const score=(e:Entry)=>{const n=normalize(e.label);return n===q?0:n.startsWith(q)?1:n.includes(q)?2:3}
       results.sort((a,b)=>score(a)-score(b))
     }
@@ -236,6 +244,9 @@ namespace Blueprints {
       LeftPanel.keys(draft,s=>{draft=s;draw()}),actions)
   }
   function browse(el:HTMLElement){
+    // Voice and local navigation can request New before the index has loaded.
+    // An empty array is a valid comparison, undefined means no baseline.
+    if(filter==="New"&&!additions){filter="All";query=""}
     const bar=element("div","mineSearch")
     const input=btn("","mineInput",()=>{mode="search";draft=query;draw()},tr("Search blueprints"))
     input.innerHTML=svg("M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6")
@@ -244,11 +255,8 @@ namespace Blueprints {
     if(query)bar.append(btn("×","mineClear",()=>{query="";draw()},tr("Clear search")))
     const filters=element("div","bpFilters")
     for(const f of ["All","Missions","Owned","New"]){
-      const option=btn(f==="Missions"?tr("Mission rewards"):tr(f),f===filter?"selected":"",()=>{
-        filter=f
-        if(f==="New")PanelScroll.forget("Blueprints")
-        draw()
-      })
+      if(f==="New"&&!additions)continue
+      const option=btn(f==="Missions"?tr("Mission rewards"):tr(f),f===filter?"selected":"",()=>{filter=f;draw()})
       option.setAttribute("aria-pressed",String(f===filter))
       filters.append(option)
     }
@@ -260,8 +268,9 @@ namespace Blueprints {
       summary=historyStatus||[base?amount(base)+tr(" default"):"",results.length>base?amount(results.length-base)+tr(" from journal"):""]
         .filter(Boolean).join("  ·  ")
     }
-    if(filter==="New")summary=historyStatus||tr("Latest receipts first")
-    cap.append(element("strong","",amount(results.length)+" "+(results.length===1?tr("BLUEPRINT"):tr("BLUEPRINTS"))),
+    const count=amount(results.length)+" "+(results.length===1?tr("BLUEPRINT"):tr("BLUEPRINTS"))
+    if(filter==="New")summary=query?count:channel
+    cap.append(element("strong","",filter==="New"&&additions?newCaption(additions.length):count),
       element("span","",summary))
     if(filter==="Owned"&&unmatched.length&&!query){
       const open=LeftPanel.link(tr("Unmatched")+" · "+unmatched.length,"history",()=>{mode="unmatched";draw()})
@@ -269,7 +278,7 @@ namespace Blueprints {
     }
     const list=element("div","bpResults")
     if(!results.length){
-      const empty=filter==="New"&&!query?"No blueprints received in the Journal.":
+      const empty=filter==="New"&&!query?"No blueprints added since the previous catalogue.":
         filter==="Owned"?"No known owned blueprint matches.":"No matching blueprint."
       list.append(element("p","",tr(empty)),btn(tr("Clear filters"),"",()=>{filter="All";query="";draw()}))
     }

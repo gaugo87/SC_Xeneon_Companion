@@ -90,11 +90,13 @@ Search the active catalogue by part of a plan name, the resulting item or its in
 | All | Every matching catalogue recipe, including those with no known source. |
 | Mission rewards | Plans identified as possible rewards for successful contracts. |
 | Owned | Default blueprints plus receipts matched to a single catalogue entry. LIVE includes HOTFIX receipts, even when a different session is selected in the Journal. |
-| New | Blueprints received in the Journal, sorted by the most recent receipt of each plan. |
+| New | Blueprints added since the previous game build catalogued on the same channel, whether you own them or not. |
 
-**New** uses the full available history for the selected channel, including HOTFIX when you select LIVE. If you earn a plan twice, it moves to the top of the list. Searching keeps the same order. Default plans appear here only if you also received them. Open **Journal → Blueprints** to see individual receipts and their dates.
+**New** appears when two different builds are available on the same channel. A LIVE catalogue and a PTU catalogue cannot be compared. Rebuilding the same game version or changing language keeps the original baseline. The button stays visible even when the update adds zero blueprints. If you skip an update, the count includes all additions since your last catalogued build. Open **Journal → Blueprints** to see your latest receipts.
 
-![Blueprints with New selected and the latest rewards at the top](images/blueprints-new.png)
+![Example of the New filter showing eight simulated additions and the game version](images/blueprints-new.png)
+
+*The eight additions shown here are sample data.*
 
 A check mark indicates recognised ownership in lists and details. The filter remains in effect during a search. Duplicate receipts count once. If a catalogue label names the wrong armour part, the companion can recover its name when the three other pieces of the same variant and tier agree. **Unmatched** lists notifications without a unique catalogue match and excludes them from the count. Ownership is a local estimate subject to [log retention](#what-happens-if-logs-are-cleared), shared installations and resets.
 

@@ -1,9 +1,10 @@
-//! Current blueprint catalogue and recipe details.
+//! Current blueprint catalogue and optional comparison with the last distinct build.
 //! Group by visible contract and giver, never by generated session identifier.
 use crate::catalog::{self, Channel};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashSet;
 
 const LIBRARY: &str = "WITH missions AS (
  SELECT blueprint,count(*) AS total FROM (
@@ -12,7 +13,7 @@ const LIBRARY: &str = "WITH missions AS (
  ) GROUP BY blueprint
 )
 SELECT r.blueprint,r.tier,coalesce(r.name,''),coalesce(r.product,''),r.seconds,
- coalesce(m.total,0),d.blueprint IS NOT NULL
+ coalesce(m.total,0),d.blueprint IS NOT NULL,r.guid
 FROM recipes r LEFT JOIN missions m ON m.blueprint=r.blueprint
  LEFT JOIN default_blueprints d ON d.blueprint=r.blueprint
 ORDER BY r.name COLLATE NOCASE,r.blueprint,r.tier";
@@ -41,6 +42,7 @@ pub struct Plan {
     seconds: Option<f64>,
     missions: u32,
     standard: bool,
+    added: Option<bool>,
 }
 #[derive(Serialize)]
 pub struct Source {
@@ -85,9 +87,20 @@ fn open(channel: Channel, expected: &str) -> Result<Connection, &'static str> {
         .map_err(|_| "Cannot open catalogue")
 }
 
-fn library(db: &Connection) -> rusqlite::Result<Vec<Plan>> {
+fn blueprint_ids(db: &Connection) -> Option<HashSet<String>> {
+    let mut stmt = db.prepare("SELECT DISTINCT guid FROM recipes").ok()?;
+    let ids = stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .ok()?
+        .collect::<rusqlite::Result<HashSet<_>>>()
+        .ok()?;
+    (!ids.is_empty() && ids.iter().all(|id| !id.is_empty())).then_some(ids)
+}
+
+fn library(db: &Connection, prior: Option<&HashSet<String>>) -> rusqlite::Result<Vec<Plan>> {
     db.prepare(LIBRARY)?
         .query_map([], |r| {
+            let guid: Option<String> = r.get(7)?;
             Ok(Plan {
                 id: r.get(0)?,
                 tier: r.get(1)?,
@@ -96,6 +109,9 @@ fn library(db: &Connection) -> rusqlite::Result<Vec<Plan>> {
                 seconds: r.get(4)?,
                 missions: r.get(5)?,
                 standard: r.get(6)?,
+                added: guid
+                    .filter(|id| !id.is_empty())
+                    .and_then(|id| prior.map(|ids| !ids.contains(&id))),
             })
         })?
         .collect()
@@ -237,10 +253,93 @@ fn crafting(
     Some(sim)
 }
 
+fn identity(db: &Connection, channel: Channel, build: &str) -> Option<Value> {
+    let raw: String = db
+        .query_row("SELECT value FROM metadata WHERE key='identity'", [], |r| {
+            r.get(0)
+        })
+        .ok()?;
+    let id: Value = serde_json::from_str(&raw).ok()?;
+    (id["channel"] == channel.name() && id["build"] == build).then_some(id)
+}
+
+// The manifest's Version is a four-part binary version. The player-facing
+// patch number is in the branch name, including on branches ending in -ptu.
+fn patch_number(branch: &str) -> Option<&str> {
+    branch.split('-').find(|part| {
+        part.split('.').count() == 3
+            && part
+                .split('.')
+                .all(|n| (1..=3).contains(&n.len()) && n.bytes().all(|c| c.is_ascii_digit()))
+    })
+}
+
+// Each successful catalogue is published under <channel>/<build>/<generation>.
+// Ignore rebuilds of the same version, newer versions and unpublished staging folders.
+fn previous_ids(
+    root: &std::path::Path,
+    channel: Channel,
+    expected: &str,
+) -> Option<HashSet<String>> {
+    let current = expected.parse::<u64>().ok()?;
+    let prior = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            if !entry.file_type().ok()?.is_dir() {
+                return None;
+            }
+            let name = entry.file_name().into_string().ok()?;
+            let n = name.parse::<u64>().ok()?;
+            (n < current && name == n.to_string()).then_some(n)
+        })
+        .max()?
+        .to_string();
+    let path = std::fs::read_dir(root.join(&prior))
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let uid = entry.file_name().into_string().ok()?;
+            if uid.len() != 32
+                || !uid.bytes().all(|c| c.is_ascii_hexdigit())
+                || !entry.file_type().ok()?.is_dir()
+            {
+                return None;
+            }
+            let path = entry.path().join("catalog.sqlite");
+            let meta = path.symlink_metadata().ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            Some((meta.modified().ok()?, path))
+        })
+        .max()?
+        .1;
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    identity(&db, channel, &prior)?;
+    blueprint_ids(&db)
+}
+
+#[derive(Serialize)]
+pub struct BlueprintIndex {
+    plans: Vec<Plan>,
+    patch: Option<String>,
+}
+
 #[tauri::command]
-pub async fn blueprints(channel: Channel, expected: String) -> Result<Vec<Plan>, &'static str> {
+pub async fn blueprints(
+    channel: Channel,
+    expected: String,
+) -> Result<BlueprintIndex, &'static str> {
     let db = open(channel, &expected)?;
-    library(&db).map_err(|_| "Blueprint index unavailable")
+    let current = identity(&db, channel, &expected);
+    let patch = current
+        .as_ref()
+        .and_then(|id| patch_number(id["branch"].as_str()?))
+        .map(str::to_owned);
+    let prior = current.and_then(|_| previous_ids(&channel.root()?, channel, &expected));
+    let plans = library(&db, prior.as_ref()).map_err(|_| "Blueprint index unavailable")?;
+    Ok(BlueprintIndex { plans, patch })
 }
 #[tauri::command]
 pub async fn blueprint_detail(
@@ -291,17 +390,85 @@ mod tests {
     }
 
     #[test]
-    fn library_keeps_distinct_products_with_identical_names() {
+    fn patch_number_uses_the_branch_not_the_binary_version() {
+        assert_eq!(patch_number("sc-alpha-5.0.0"), Some("5.0.0"));
+        assert_eq!(patch_number("sc-alpha-4.8.1-ptu"), Some("4.8.1"));
+        assert_eq!(patch_number("sc-alpha-4.10.2-hotfix"), Some("4.10.2"));
+        assert_eq!(patch_number("5.0.205.33738"), None);
+        assert_eq!(patch_number("unknown"), None);
+    }
+
+    #[test]
+    fn previous_catalogue_is_older_and_on_the_same_channel() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for build in ["9", "10", "11", "12"] {
+            let dir = root.join(build).join("a".repeat(32));
+            std::fs::create_dir_all(&dir).unwrap();
+            let db = Connection::open(dir.join("catalog.sqlite")).unwrap();
+            db.execute_batch("CREATE TABLE recipes(guid);CREATE TABLE metadata(key,value);")
+                .unwrap();
+            db.execute("INSERT INTO recipes VALUES(?1)", [build])
+                .unwrap();
+            let id = serde_json::json!({"build":build,"channel":"LIVE"});
+            db.execute(
+                "INSERT INTO metadata VALUES('identity',?1)",
+                [id.to_string()],
+            )
+            .unwrap();
+        }
+        assert!(previous_ids(root, Channel::Live, "9").is_none());
+        assert!(previous_ids(root, Channel::Ptu, "11").is_none());
+        assert_eq!(
+            previous_ids(root, Channel::Live, "11").unwrap(),
+            HashSet::from(["10".into()])
+        );
+    }
+    #[test]
+    fn additions_compare_ids_not_names_tiers_or_ownership() {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch(
-            "CREATE TABLE recipes(blueprint, tier, name, product, seconds);
+            "CREATE TABLE recipes(blueprint, tier, name, product, seconds, guid);
             CREATE TABLE mission_blueprints(blueprint, title, giver);
             CREATE TABLE default_blueprints(blueprint);
             INSERT INTO default_blueprints VALUES ('b');
-            INSERT INTO recipes VALUES ('a',1,'One','A',12),('b',1,'One','B',5);",
+            INSERT INTO recipes VALUES ('a',1,'One','A',12,'original');",
         )
         .unwrap();
-        let plans = library(&db).unwrap();
+        let prior = blueprint_ids(&db).unwrap();
+        db.execute_batch(
+            "UPDATE recipes SET name='Un',tier=2;
+            INSERT INTO recipes VALUES ('b',1,'One','B',5,'new');",
+        )
+        .unwrap();
+        let plans = library(&db, Some(&prior)).unwrap();
+        assert_eq!(
+            plans.iter().find(|p| p.id == "a").unwrap().added,
+            Some(false)
+        );
+        assert_eq!(
+            plans.iter().find(|p| p.id == "b").unwrap().added,
+            Some(true)
+        );
+        assert!(library(&db, None)
+            .unwrap()
+            .iter()
+            .all(|p| p.added.is_none()));
+        db.execute_batch("DELETE FROM recipes").unwrap();
+        assert!(blueprint_ids(&db).is_none());
+    }
+    #[test]
+    fn library_keeps_distinct_products_with_identical_names() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE recipes(blueprint, tier, name, product, seconds, guid);
+            CREATE TABLE mission_blueprints(blueprint, title, giver);
+            CREATE TABLE default_blueprints(blueprint);
+            INSERT INTO default_blueprints VALUES ('b');
+            INSERT INTO recipes VALUES ('a',1,'One','A',12,'aa'),('b',1,'One','B',5,'bb');",
+        )
+        .unwrap();
+        let plans = library(&db, None).unwrap();
         assert_eq!(plans.len(), 2);
         assert_eq!(plans[0].product, "A");
         assert!(!plans[0].standard);
@@ -327,7 +494,7 @@ mod tests {
             let build = catalog::build(c).unwrap();
             assert!(open(c, "0").is_err());
             let db = open(c, &build).unwrap();
-            let plans = library(&db).unwrap();
+            let plans = blueprints(c, build).await.unwrap().plans;
             let p = plans
                 .iter()
                 .find(|p| p.id.ends_with("_SonicLite_SCItem") && !p.name.is_empty())

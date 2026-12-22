@@ -444,7 +444,7 @@ function panel(){
         case "mining":info=await Mining.navigate(query,opt.system);break
         case "blueprints":Blueprints.navigate(query);break
         case "ships":info=await ShipGuide.navigate(query);break
-        case "new_blueprints":Blueprints.filtered("New",query);info=await Blueprints.displayed();break
+        case "new_blueprints":info=await Blueprints.filtered("New",query);break
         case "uex":case "routes":case "prices":case "equipment":Market.navigate(name,opt);break
         default:return
       }

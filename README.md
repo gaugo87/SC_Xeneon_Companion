@@ -111,7 +111,7 @@ The centre display shows the ship in motion and the remaining travel time when a
 
 Open [**Journal → Event type**](docs/dashboard.md#journal) and choose **Incidents** to review fines and attacks, or **Party & session** to check invitations, connections and membership changes. These events stay in the Journal without interrupting play.
 
-The LIVE Journal marks **HOTFIX** sessions with a badge. Their blueprint rewards count toward **Owned** and **New** in LIVE. The companion checks the original launch details to keep PTU history separate after a folder rename.
+The LIVE Journal marks **HOTFIX** sessions with a badge. Their blueprint rewards count toward **Owned** in LIVE. The companion checks the original launch details to keep PTU history separate after a folder rename.
 
 ### Expanded view and owned blueprints
 
@@ -123,7 +123,7 @@ In **Blueprints**, check a recipe, its materials and the missions that can rewar
 
 On supported recipes, tap [**Crafting simulator**](docs/dashboard.md#blueprints) below the ingredients. Adjust each material’s quality to see how it affects the result, such as a weapon’s damage, fire rate and recoil. If you built your catalogue before version 1.2, close Star Citizen and rebuild it once under **Updates** to load the quality data.
 
-Tap **New** to see your most recently received blueprints first. If you receive the same plan again, it moves to the top. You can also ask the optional voice assistant to show your latest blueprints.
+**New** appears once the companion can compare two different game builds catalogued on the same channel. Tap it to see which blueprints the update added. To find your latest rewards, open **Journal → Blueprints**.
 
 ![Mission rewards for a selected blueprint](docs/images/blueprint-rewards.png)
 
