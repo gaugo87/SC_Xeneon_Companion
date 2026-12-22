@@ -12,6 +12,8 @@ The left panel opens on **Journal**, followed by **Contracts**, **Blueprints**, 
 
 To check touch input without sending a game command, keep the game in the foreground with menus closed. Open **Contracts**, tap **Objectives** and go back. The game cursor should stay hidden and the camera should respond without another click. Open a game menu to check the cursor returns. The companion uses a transparent cursor when the foreground game confines the mouse outside the panel. The separate advanced settings window takes focus for keyboard entry.
 
+If swipes switch apps or taps land on another display, check the [Windows touch settings for Star Citizen](installation.md#touch-settings-for-star-citizen).
+
 ## Journal
 
 The background reader opens `Game.log` and available `logbackups/Game*.log` files read-only. Initial indexing can take several minutes. Lines still being written are checked again on the next pass. Search by date, session and event type to review contract activity, objective changes and blueprint receipts.

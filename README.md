@@ -6,6 +6,8 @@
 
 Set Windows to **Extend these displays**. The companion fills the first secondary display with a physical resolution of **2560 × 720**. Use the touchscreen to check a contract, switch mining modules or plan a trade while Star Citizen keeps keyboard and mouse focus.
 
+See [XENEON EDGE display and touch settings](docs/installation.md#set-up-the-xeneon-edge) if a swipe switches apps or a tap lands on the wrong screen.
+
 [**Download the Windows x64 installer**](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) · [Changelog](https://github.com/gaugo87/SC_Xeneon_Companion/releases) · [Installation](docs/installation.md) · [Dashboard guide](docs/dashboard.md) · [Voice assistant](docs/assistant.md) · [Local API](docs/local-api.md) · [Build and test](docs/development.md)
 
 [Controls](#right-hand-controls) · [Ships](#ships-and-armor-deflection) · [Contracts and Journal](#during-quantum-travel) · [Mining](#mining-and-radar-signatures) · [UEX](#uex-market-tools) · [Voice](#voice-control-from-the-red-button)

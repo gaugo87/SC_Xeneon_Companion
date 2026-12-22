@@ -24,9 +24,25 @@ Windows 11 also provides [the .NET Framework used by Setup](https://learn.micros
 
 SC Xeneon Companion is a standalone Windows dashboard for the **CORSAIR XENEON EDGE**. It runs independently of iCUE.
 
-1. Follow the [CORSAIR quickstart guide](https://www.corsair.com/ca/en/explorer/gamer/monitors/corsair-xeneon-edge/). Use a USB-C connection with DisplayPort Alt Mode, or HDMI for video plus USB for power and touch data. Check that tapping the screen selects an item on that display.
-2. Open **Settings → System → Display**, choose **Extend these displays** and set the XENEON EDGE to **2560 × 720** as a secondary display.
-3. The companion fills the first secondary display at that physical resolution. If there is no match, it opens a smaller window on the primary display.
+Connect the EDGE using USB-C with DisplayPort Alt Mode, or use HDMI for video plus USB for power and touch data. See the [CORSAIR quickstart guide](https://www.corsair.com/us/en/explorer/gamer/monitors/corsair-xeneon-edge/).
+
+In Windows 11, open **Settings → System → Display** and select the XENEON EDGE. Keep your gaming monitor as the main display.
+
+| Setting | Recommended value |
+| --- | --- |
+| Multiple displays | **Extend these displays** |
+| Display resolution | **2560 × 720** |
+| Display orientation | **Landscape** for a horizontal mount |
+| Scale | **100%** as a starting point |
+| Advanced display → Choose a refresh rate | **60 Hz** |
+
+The companion fills the first secondary display at that physical resolution. If there is no match, it opens a smaller window on the primary display.
+
+### Touch settings for Star Citizen
+
+- **If a swipe switches apps or desktops**, open **Settings → Bluetooth & devices → Touch** and turn off **Three- and four-finger touch gestures**. This changes [Windows touchscreen shortcuts](https://support.microsoft.com/en-us/windows/hardware/input-devices/touch-gestures-for-windows) across apps. Multi-touch input stays available.
+- **If a tap lands on the wrong monitor**, repeat the [CORSAIR touchscreen setup](https://www.corsair.com/us/en/explorer/gamer/monitors/how-to-setup-the-xeneon-edge/). Press **Enter** until the touchscreen identification prompt appears on the EDGE, then tap it with one finger.
+- **If tapping the dashboard takes focus away from the game**, try **Borderless Windowed** in Star Citizen. Use the [dashboard touch test](dashboard.md#navigation) to check that you can still move the camera without clicking back into the game.
 
 ## First installation
 
