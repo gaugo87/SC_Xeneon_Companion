@@ -16,14 +16,22 @@ To check touch input without sending a game command, keep the game in the foregr
 
 The background reader opens `Game.log` and available `logbackups/Game*.log` files read-only. Initial indexing can take several minutes. Lines still being written are checked again on the next pass. Search by date, session and event type to review contract activity, objective changes and blueprint receipts.
 
+The Journal checks **LIVE**, **HOTFIX** and **PTU** folders in the same game library, including backups moved when renaming a folder. The original launch environment, executable path and build branch determine which history a log belongs to. Copies of the same event count once. A log with conflicting environment tags stays out of the import.
+
+**LIVE** includes public HOTFIX sessions, marked **HOTFIX** on event rows and in the session picker. **PTU** has its own history and owned blueprints. When the game runs from the dedicated HOTFIX folder, the companion shows HOTFIX and reads the Journal using the LIVE blueprint catalogue. Telemetry and game controls require a supported LIVE or PTU installation.
+
 | Source | What can be recovered |
 | --- | --- |
-| Game log and backups | Contract acceptances, completions, failures, abandonments, mission markers, objectives, received blueprints and refinery completion notices. |
+| Game log and backups | Contract acceptances, completions, failures, abandonments, mission markers, objectives, received blueprints, refinery completion notices, fines, attacks against your character, and party and session events. |
 | Current game log | Detected outfit attachments, recent injuries and healing, respawns and the last usable location hint from an inventory request. |
 | Live telemetry | Current player and vehicle state, observed location changes and wallet deltas while connected. |
 | Local catalogue | Definitions, recipes, possible mission rewards and default blueprints. |
 
 Choose **Refining completed** under **Event type** to see the local time and station for each completion notice. A grouped notice also shows the number of orders. The game notification does not identify individual lots. The **Completed** shortcut still lists successful contracts only.
+
+Use **Incidents** to review fines and attacks against your character. Fines show the amount and currency reported by the game. A fine alone does not confirm a wallet deduction. Grievous bodily harm and homicide appear separately, with the attacker's name when available.
+
+Use **Party & session** for membership changes, connections, invitations, group launches, failed joins, friends and incoming calls. A disconnect and leaving the party are separate events. **Channels** shows when other members join or leave a channel. These entries and incidents stay in the Journal. The companion checks available log backups once for older entries after the update.
 
 Tap a contract row marked with a chevron to open its details. Tap a linked blueprint receipt to open the matching recipe. If the name has no unique match, check the search results in **Blueprints**.
 
@@ -79,12 +87,14 @@ Search the active catalogue by part of a plan name, the resulting item or its in
 | --- | --- |
 | All | Every matching catalogue recipe, including those with no known source. |
 | Mission rewards | Plans identified as possible rewards for successful contracts. |
-| Owned | Default blueprints plus unambiguously matched receipts from the same channel's Journal. |
-| New | Blueprints with an identifier absent from the previous distinct game build catalogued on the same channel. |
+| Owned | Default blueprints plus receipts matched to a single catalogue entry. LIVE includes HOTFIX receipts, even when a different session is selected in the Journal. |
+| New | Blueprints received in the Journal, sorted by the most recent receipt of each plan. |
 
-**New** needs two local catalogues. The first build establishes a baseline. Rebuilding the same game version or changing a translation keeps that baseline. Skipping a patch combines the changes since your last catalogued build. A missing comparison is shown separately from a comparison with zero additions. For newly acquired plans, use **Journal → Blueprints**.
+**New** uses the full available history for the selected channel, including HOTFIX when you select LIVE. If you earn a plan twice, it moves to the top of the list. Searching keeps the same order. Default plans appear here only if you also received them. Open **Journal → Blueprints** to see individual receipts and their dates.
 
-A check mark indicates recognised ownership in lists and details. The filter remains in effect during a search. Duplicate receipts count once. **Unmatched** lists notifications without a unique catalogue match and excludes them from the count. Ownership is a local estimate subject to [log retention](#what-happens-if-logs-are-cleared), shared installations and resets.
+![Blueprints with New selected and the latest rewards at the top](images/blueprints-new.png)
+
+A check mark indicates recognised ownership in lists and details. The filter remains in effect during a search. Duplicate receipts count once. If a catalogue label names the wrong armour part, the companion can recover its name when the three other pieces of the same variant and tier agree. **Unmatched** lists notifications without a unique catalogue match and excludes them from the count. Ownership is a local estimate subject to [log retention](#what-happens-if-logs-are-cleared), shared installations and resets.
 
 Recipes show crafting time, materials, quantities, minimum quality and how many alternatives to select. **Incomplete recipe** indicates missing or inconsistent cost data. An internal code may stand in for a missing name.
 

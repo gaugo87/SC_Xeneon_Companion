@@ -30,11 +30,13 @@ result.sources[0].giver='<EM3>Example</EM3>';
 result.sources[0].rank='<EM>Applicant</EM>';
 __TAURI__.core.invoke = async (method,args) => {
   if(method==='journal')return {current:"current",scanning:false,missing:false,partial:false,
+    hotfix_sessions:args.channel==="LIVE"?["old"]:[],
     events:args.channel==="LIVE"?(window.planLogs||[]).filter(e=>e.seq>args.after):[]};
-  if(method==='blueprints')return [
-    {...plan,added:window.noBaseline?null:true}, {...plan,name:'Standard',id:'sample2',missions:0,standard:true,added:window.noBaseline?null:false}
+  if(method==='blueprints')return window.gearPlans||[
+    plan, {...plan,name:'Standard',id:'sample2',missions:0,standard:true}
   ];
   if(method==='blueprint_detail'){
+    window.detailId=args.id
     if(args.id==='sample1')return window.craftFixture||result;
     return {...result,sources:[],incomplete:true};
   }
@@ -124,11 +126,8 @@ def main():
         tap("Clear search")
         expect(page.locator(".bpFilters button")).to_have_text(["All","Mission rewards","Owned","New"])
         tap("New")
-        expect(page.locator(".bpEntry")).to_have_count(1)
-        expect(page.locator(".bpEntry")).to_contain_text("Test Drive")
-        tap("Test Drive")
-        tap("‹  Back")
-        expect(page.locator(".bpFilters .selected")).to_have_text("New")
+        expect(page.locator(".bpEntry")).to_have_count(0)
+        expect(page.locator("#plans")).to_contain_text("No blueprints received")
         tap("Owned")
         expect(page.locator(".bpEntry")).to_have_count(1)
         expect(page.locator(".bpOwned")).to_have_count(1)
@@ -137,7 +136,7 @@ def main():
         expect(page.locator(".bpCount")).to_have_count(0)
         expect(page.locator("#plans")).to_contain_text("Incomplete recipe")
         tap("‹  Back")
-        # A journal refresh must work with Blueprints open and without leaving the tab.
+        # A HOTFIX receipt updates LIVE ownership once, even with Blueprints open.
         page.evaluate("""() => {
           window.planLogs = ["Test Drive", "Test Drive", "Standard", "<EM4>Test Drive Red</EM4>"].map((title,i)=>({
             seq:i+1,at:"2026-03-01T10:00:00.000Z",session:"old",build:"0",kind:"blueprint",title,mission:""}))
@@ -147,6 +146,18 @@ def main():
         tap("Unmatched · 1")
         expect(page.locator(".bpUnmatched")).to_have_text(["Test Drive Red"])
         tap("Back")
+        tap("New")
+        # A tie in the log timestamp follows the same sequence order as Journal.
+        expect(page.locator(".bpName")).to_have_text(["Standard", "Test Drive"])
+        tap("Test Drive")
+        tap("‹  Back")
+        expect(page.locator(".bpFilters .selected")).to_have_text("New")
+        # Repeated awards move to the front, even if an older log is imported last.
+        page.evaluate("""() => window.planLogs.push(
+          {...planLogs[0],seq:5,at:"2026-03-02T10:00:00.000Z"},
+          {...planLogs[2],seq:6,at:"2026-02-01T10:00:00.000Z"})""")
+        expect(page.locator(".bpName")).to_have_text(["Test Drive", "Standard"],timeout=6000)
+        tap("Owned")
         tap("Test Drive")
         expect(page.locator(".bpStamp")).to_contain_text("Received")
         tap("‹  Back")
@@ -220,11 +231,39 @@ def main():
         page.evaluate("sample.game_build = 'mismatched'")
         expect(page.locator("#plans")).to_contain_text("Update the LIVE catalogue")
         expect(page.locator(".bpMat")).to_have_count(0)
-        page.evaluate("window.noBaseline=true;sample.game_build=sample.builds[0]")
+        page.evaluate("sample.game_build=sample.builds[0]")
         expect(page.locator(".bpEntry")).to_have_count(2)
         tap("New")
-        expect(page.locator("#plans")).to_contain_text("No previous catalogue")
-        expect(page.locator(".bpEntry")).to_have_count(0)
+        expect(page.locator(".bpName")).to_have_text(["Test Drive", "Standard"])
+        # Match by technical part within one complete set without guessing
+        # across variants, tiers, duplicate titles or conflicting labels.
+        page.evaluate("""() => {
+          const gear=(family,variant,names)=>names.map((name,i)=>{
+            const product=family+"_"+["core","legs","arms","helmet"][i]+"_01_"+variant
+            return {id:product,product,name,tier:0,seconds:10,missions:0,standard:false}
+          })
+          window.gearPlans=[
+            ...gear("test_heavy","01",["Atlas Core Red","Atlas Legs Red","Atlas Arms Red","Atlas Core Red"]),
+            ...gear("test_heavy","02",["Atlas Core Tan","Atlas Legs Tan","Atlas Helmet Red","Atlas Helmet Tan"]),
+            ...gear("other","01",["B Core Red","B Legs Tan","B Arms Red","B Core Red"]),
+            ...gear("light","01",["C Core","C Legs","C Arms","C Core"]).map((p,i)=>({...p,tier:i===0?1:0})),
+            ...gear("same","01",["Shared Core"]),...gear("second","01",["Shared Core"])]
+          window.planLogs=["Atlas Arms Tan","Atlas Helmet Red","Atlas Core Red","B Helmet Red","C Helmet","Shared Core"]
+            .map((title,i)=>({...planLogs[0],seq:i+1,title}))
+          sample.builds[0]=sample.game_build="12345"
+        }""")
+        expect(page.locator(".bpEntry").first).to_contain_text("Atlas Arms Red")
+        tap("Owned")
+        expect(page.locator(".bpSummary")).to_contain_text("Unmatched · 3",timeout=6000)
+        tap("New")
+        expect(page.locator(".bpName")).to_have_text(["Atlas Core Red","Atlas Helmet Red","Atlas Arms Tan"])
+        for label,product in [("Atlas Core Red","core_01_01"),("Atlas Helmet Red","helmet_01_01"),
+                              ("Atlas Arms Tan","arms_01_02")]:
+            tap(label)
+            assert page.evaluate("window.detailId")=="test_heavy_"+product
+            tap("‹  Back")
+        page.evaluate("Blueprints.filtered('New','Atlas')")
+        assert page.evaluate("Blueprints.displayed()")["examples"]==["Atlas Core Red","Atlas Helmet Red","Atlas Arms Tan"]
         assert not page.evaluate("commands")
         assert not errors, errors
         browser.close()

@@ -13,7 +13,9 @@ Some variants share a model. Missing geometry, unresolved attachments or incompl
 
 ## Installation detection
 
-The companion looks for valid `Data.p4k` and `build_manifest.id` files under the StarCitizen directory. **LIVE** and **PTU** have independent catalogues. With `-Inspect`, the `additional` list reports other installations, including HOTFIX and EPTU. With `-List` and no channel filter, these entries carry `"supported": false`. They are excluded from extraction and active channel selection.
+The companion looks for valid `Data.p4k` and `build_manifest.id` files under the StarCitizen directory. **LIVE** and **PTU** have independent catalogues. With `-Inspect`, the `additional` list reports other installations, including HOTFIX and EPTU. With `-List` and no channel filter, these entries carry `"supported": false`. The builder skips them during extraction.
+
+The [Journal](dashboard.md#journal) can still read HOTFIX logs and match blueprint rewards against the LIVE catalogue. No separate HOTFIX catalogue is needed.
 
 The builder searches common locations on fixed drives. For a custom library, use `-Root` or set `SC_ROOT` locally. If several copies of the same channel are found, select the intended installation directory explicitly. Keep machine-specific paths out of the repository.
 

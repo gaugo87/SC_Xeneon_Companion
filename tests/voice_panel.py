@@ -340,7 +340,8 @@ def main():
             expected={"Standard"} if args.get("query") else {"Standard","Test Drive"}
             assert owned["filter"]=="Owned" and set(owned["examples"])==expected,owned
         for args in [{"view":"new_blueprints"},{"view":"blueprints","query":"les nouveaux plans"},
-                     {"view":"blueprints","query":"les blueprints ajoutés dans la dernière mise à jour Star Citizen"}]:
+                     {"view":"blueprints","query":"mes derniers plans reçus"},
+                     {"view":"owned","query":"my recently received blueprints"}]:
             fresh=display({**args,"reply":"answer"})
             assert fresh["filter"]=="New" and fresh["examples"]==["Test Drive"],fresh
             expect(p.locator(".bpFilters .selected")).to_have_text("New")

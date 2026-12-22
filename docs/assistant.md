@@ -28,7 +28,7 @@ The button previews above use simulated audio. The waveform follows the voice le
 | Request | Expected result |
 | --- | --- |
 | “Show my blueprints.” | Opens Blueprints with **Owned** selected. |
-| “Show the blueprints added in the last game update.” | Opens **New** in Blueprints. Comparison requires two distinct game builds catalogued on the same channel. |
+| “Show my latest blueprints.” | Opens **New** in Blueprints, with the most recently received plans first. |
 | “Show completed contracts.” | Opens successful contracts in the Journal. |
 | “Show the last successful contract.” | Opens the most recent matching detail view. |
 | “Show routes from here.” | Uses the available departure and cargo information. Specify a departure terminal and ship or free capacity if needed. Destination and budget are optional. |

@@ -42,7 +42,7 @@ type Snapshot = {
   demo_mode?:boolean,accepted_seq?:number|null
   contract?:Missions.Tracked|null
   controls?:Control[],role?:string,refreshing?:boolean,
-  channel?:Channel, game_build?:string, status:string, frame?:Frame, age?:number, ready:boolean,
+  channel?:Channel, hotfix?:boolean, game_build?:string, status:string, frame?:Frame, age?:number, ready:boolean,
   focus:boolean, saved:boolean[], builds:(string|null)[], session:number
 }
 type Model = {seat_visuals?:{name:string,image:string}[],build:string,name:string,role:string,image?:string,flares?:number,noise?:number,
@@ -551,7 +551,8 @@ function render(){
     parents.textContent=path.length?path.join("  /  ")+"  /  ":""
     place.replaceChildren(parents,here)
   }
-  set("status",(v.channel||off?c+"  /  ":"")+status)
+  const gameMode=v.channel==="LIVE"&&v.hotfix?"HOTFIX":c
+  set("status",(v.channel||off?gameMode+"  /  ":"")+status)
   Mining.update(v,c,build)
   Notifications.tick(v,c)
   Market.trackPlace(v)
@@ -561,7 +562,7 @@ function render(){
   ObjectiveText.update(v,c,build)
   Journal.update(v,c,build)
   Missions.update(v,c,build,off)
-  set("detected",v.channel?tr("Running · ")+v.channel:v.status==="Game closed"?tr("Closed"):tr("Waiting"))
+  set("detected",v.channel?tr("Running · ")+gameMode:v.status==="Game closed"?tr("Closed"):tr("Waiting"))
   set("saved",c+" · "+(v.saved[idx]?tr("Saved"):tr("Not configured")))
   set("stream",off?tr("Offline"):tr(v.status))
   channels.forEach((ch,i)=>{

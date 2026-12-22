@@ -91,6 +91,10 @@ Settings are stored under `%LOCALAPPDATA%\SC Flight Companion\settings`. The ori
 
 The companion looks for installations at startup and checks for changes every two minutes. It recognises subdirectories with a valid `Data.p4k` and `build_manifest.id`. LIVE and PTU each have a separate catalogue and telemetry connection. Additional installations, including HOTFIX and EPTU, appear with their build number for reference.
 
+If you rename a game folder to switch branches, keep its logs and backups. The [Journal](dashboard.md#journal) checks the original launch details when importing them. Open **LIVE** to find sessions marked **HOTFIX** and their blueprint rewards. Keep the LIVE catalogue up to date to open those recipes. PTU history stays separate.
+
+**HOTFIX / Journal only** is expected when you launch from the dedicated HOTFIX folder. The companion reads the logs and keeps your LIVE telemetry passphrase private. Live telemetry and game controls require a LIVE or PTU installation.
+
 A yellow dot marks a missing or outdated catalogue or an available app update. Close the game, then go to **Advanced settings → Updates** and select **Create** or **Update** for that channel. This starts extraction immediately. **Refresh** repeats detection. Each catalogue indicator clears when the catalogue matches the game build.
 
 ![Local catalogue status, translation controls and application updates](images/catalogues.png)

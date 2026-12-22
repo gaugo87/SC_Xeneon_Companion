@@ -6,7 +6,7 @@
 
 Set Windows to **Extend these displays**. The companion fills the first secondary display with a physical resolution of **2560 × 720**. Use the touchscreen to check a contract, switch mining modules or plan a trade while Star Citizen keeps keyboard and mouse focus.
 
-[**Download the Windows x64 installer**](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) · [Installation](docs/installation.md) · [Dashboard guide](docs/dashboard.md) · [Voice assistant](docs/assistant.md) · [Local API](docs/local-api.md) · [Build and test](docs/development.md)
+[**Download the Windows x64 installer**](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) · [Changelog](https://github.com/gaugo87/SC_Xeneon_Companion/releases) · [Installation](docs/installation.md) · [Dashboard guide](docs/dashboard.md) · [Voice assistant](docs/assistant.md) · [Local API](docs/local-api.md) · [Build and test](docs/development.md)
 
 [Controls](#right-hand-controls) · [Ships](#ships-and-armor-deflection) · [Contracts and Journal](#during-quantum-travel) · [Mining](#mining-and-radar-signatures) · [UEX](#uex-market-tools) · [Voice](#voice-control-from-the-red-button)
 
@@ -105,6 +105,12 @@ The centre display shows the ship in motion and the remaining travel time when a
 
 ![Journal filtered to received blueprints with a timestamp for each receipt](docs/images/journal-blueprints.png)
 
+### Journal filters and HOTFIX sessions
+
+Open [**Journal → Event type**](docs/dashboard.md#journal) and choose **Incidents** to review fines and attacks, or **Party & session** to check invitations, connections and membership changes. These events stay in the Journal without interrupting play.
+
+The LIVE Journal marks **HOTFIX** sessions with a badge. Their blueprint rewards count toward **Owned** and **New** in LIVE. The companion checks the original launch details to keep PTU history separate after a folder rename.
+
 ### Expanded view and owned blueprints
 
 Expand the left panel to read a full briefing and its objectives. The wider view overlays part of the centre while the right panel stays in place. It stays expanded when you switch tabs. Enable **Open new contracts** to show each newly accepted LIVE contract automatically.
@@ -115,7 +121,7 @@ In **Blueprints**, check a recipe, its materials and the missions that can rewar
 
 On supported recipes, tap [**Crafting simulator**](docs/dashboard.md#blueprints) below the ingredients. Adjust each material’s quality to see how it affects the result, such as a weapon’s damage, fire rate and recoil. If you built your catalogue before version 1.2, close Star Citizen and rebuild it once under **Updates** to load the quality data.
 
-**New** compares the current game build with the previous catalogue you built on the same channel. The first catalogue sets the baseline. You can also ask the optional voice assistant to show new blueprints.
+Tap **New** to see your most recently received blueprints first. If you receive the same plan again, it moves to the top. You can also ask the optional voice assistant to show your latest blueprints.
 
 ![Mission rewards for a selected blueprint](docs/images/blueprint-rewards.png)
 
@@ -197,7 +203,7 @@ Open **Advanced settings → AI** to choose a voice, route the audio to a separa
 
 The dashboard combines **local telemetry**, **game logs** and **data extracted from your own game files**. These core features can run offline.
 
-The companion detects installations in your StarCitizen directory, including **LIVE**, **PTU** and **HOTFIX**. LIVE and PTU have separate catalogues and telemetry connections. Other builds appear for information only. When the game updates, the companion prompts you to refresh the affected catalogue. Close the game and select **Update** to rebuild the [local data and 3D visuals](docs/catalogues.md) for ships, ground vehicles and outfits.
+The companion detects installations in your StarCitizen directory, including **LIVE**, **PTU** and **HOTFIX**. LIVE and PTU have separate catalogues and telemetry connections. The dedicated HOTFIX folder supports the Journal and uses the LIVE blueprint catalogue. When the game updates, the companion prompts you to refresh the affected catalogue. Close the game and select **Update** to rebuild the [local data and 3D visuals](docs/catalogues.md) for ships, ground vehicles and outfits.
 
 ![Build numbers and update controls for the local catalogues](docs/images/updates-live.png)
 

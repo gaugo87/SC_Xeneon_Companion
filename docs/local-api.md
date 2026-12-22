@@ -19,6 +19,8 @@ $sc = Join-Path $env:LOCALAPPDATA 'SC Flight Companion\app\tools\Companion.ps1'
 & $sc actions
 ```
 
+The **new_blueprints** view lists matched Journal receipts, newest first, with one entry per blueprint.
+
 Read the search values from the operator. Select the relevant commands for the view you want to open.
 
 ```powershell

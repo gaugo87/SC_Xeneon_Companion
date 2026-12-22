@@ -138,6 +138,11 @@ static LINK: std::sync::LazyLock<Mutex<Link>> = std::sync::LazyLock::new(|| {
 fn lock() -> MutexGuard<'static, Link> {
     LINK.lock().unwrap_or_else(|e| e.into_inner())
 }
+pub(crate) fn journal_install(channel: Channel) -> Option<std::path::PathBuf> {
+    let link = lock();
+    let game = link.game.as_ref()?;
+    (game.channel == channel).then(|| game.root.clone())
+}
 // Do not block or re-enter the telemetry lock from a native window message.
 pub(crate) fn game_foreground() -> Option<bool> {
     let pid = LINK.try_lock().ok()?.game.as_ref().map(|g| g.pid);
@@ -399,6 +404,7 @@ pub fn retry() {
 
 #[derive(Serialize)]
 pub struct View {
+    hotfix: bool,
     injuries: Option<[u8; 6]>,
     language: &'static str,
     qwerty: bool,
@@ -440,6 +446,7 @@ pub fn snapshot() -> View {
         brief_revision: crate::maintenance::brief_revision(),
         outfit_epoch: x.outfit_epoch,
         channel: g.map(|v| v.channel),
+        hotfix: g.is_some_and(|v| v.hotfix),
         game_build: g.and_then(|v| v.build.clone()),
         status: if x.sample.is_some() && x.latest().is_none() {
             "Signal lost"
@@ -538,6 +545,14 @@ fn refresh() -> Result<Option<Game>, &'static str> {
     detected
 }
 async fn session(game: &Game, rev: u64) -> Result<(), &'static str> {
+    // HOTFIX shares LIVE history, never send a passphrase to a different install.
+    if !game
+        .root
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case(game.channel.name()))
+    {
+        return Err("Journal only");
+    }
     let key = host::read(game.channel).ok_or("Passphrase required")?;
     if !host::owns_endpoint(game.pid, 2942) {
         return Err("Waiting for telemetry");

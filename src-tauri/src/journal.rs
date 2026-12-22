@@ -16,6 +16,12 @@ use std::{
 
 type ResultBox<T> = Result<T, Box<dyn std::error::Error>>;
 
+#[path = "journal_activity.rs"]
+mod activity;
+#[path = "journal_source.rs"]
+mod source;
+use source::Mode;
+
 #[derive(Debug, PartialEq)]
 struct Line<'a> {
     kind: &'static str,
@@ -132,7 +138,7 @@ fn directory(ch: Channel) -> Option<PathBuf> {
 }
 fn open(dir: &Path, ch: Channel) -> ResultBox<Connection> {
     fs::create_dir_all(dir)?;
-    let db = Connection::open(dir.join(format!("{}.sqlite", ch.name())))?;
+    let mut db = Connection::open(dir.join(format!("{}.sqlite", ch.name())))?;
     db.execute_batch("PRAGMA journal_mode=WAL;
     PRAGMA synchronous=NORMAL;
     CREATE TABLE IF NOT EXISTS events (
@@ -145,6 +151,9 @@ fn open(dir: &Path, ch: Channel) -> ResultBox<Connection> {
     CREATE TABLE IF NOT EXISTS files (
       file TEXT PRIMARY KEY, length INTEGER NOT NULL, modified INTEGER NOT NULL,
       session TEXT NOT NULL, cursor INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS hotfix_sessions (session TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS excluded_sessions (session TEXT PRIMARY KEY);
+    CREATE INDEX IF NOT EXISTS events_session ON events(session);
     -- Older installs kept completion notifications separately. Link them to
     -- the most recent indexed session that had started at notification time.
     INSERT OR IGNORE INTO events(at,session,build,kind,mission,title)
@@ -153,6 +162,24 @@ fn open(dir: &Path, ch: Channel) -> ResultBox<Connection> {
       FROM refinery_done d JOIN files f ON f.session=(SELECT max(session) FROM files WHERE session<=d.at)
       WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.at=d.at AND e.kind='refinery'
                          AND e.mission='' AND e.title=d.station);")?;
+    // Revisit old logs once for HUD types and to tag HOTFIX builds played
+    // from LIVE. Never discard historical events when a log has rotated.
+    let tx = db.transaction()?;
+    let version = tx.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?;
+    if version < 3 {
+        tx.execute("UPDATE files SET modified=-1, cursor=0", [])?;
+    }
+    if version < 2 {
+        // Remove only the player's own channel transitions from earlier indexes.
+        tx.execute(
+            "DELETE FROM events WHERE kind IN ('channel_joined', 'channel_left')",
+            [],
+        )?;
+    }
+    if version < 3 {
+        tx.pragma_update(None, "user_version", 3)?;
+    }
+    tx.commit()?;
     Ok(db)
 }
 
@@ -162,23 +189,72 @@ struct Session {
     build: String,
 }
 
+#[derive(Clone, Copy)]
+struct Source {
+    channel: Channel,
+    folder: &'static str,
+}
+
+impl Source {
+    fn new(channel: Channel, folder: &'static str) -> Self {
+        Self { channel, folder }
+    }
+    fn key(self, path: &Path) -> String {
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        if self.folder == self.channel.name() {
+            file.into_owned()
+        } else {
+            format!("{}/{file}", self.folder)
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    Active,
+    Secondary,
+    Archive,
+}
+
+#[cfg(test)]
 fn import(db: &mut Connection, path: &Path, current: bool) -> ResultBox<Session> {
     ingest(db, path, current, &mut Default::default()).map(|(session, _)| session)
 }
+#[cfg(test)]
 fn ingest(
     db: &mut Connection,
     path: &Path,
     current: bool,
     injuries: &mut crate::injuries::Injuries,
 ) -> ResultBox<(Session, Option<i64>)> {
+    read_log(
+        db,
+        path,
+        Source::new(Channel::Live, "LIVE"),
+        if current { Role::Active } else { Role::Archive },
+        injuries,
+    )
+}
+
+fn read_log(
+    db: &mut Connection,
+    path: &Path,
+    source: Source,
+    role: Role,
+    injuries: &mut crate::injuries::Injuries,
+) -> ResultBox<(Session, Option<i64>)> {
+    // A secondary Game.log may grow, but it must never change the active
+    // session, trigger a contract view or supply the player's current injuries.
+    let growing = role != Role::Archive;
+    let current = role == Role::Active;
     let meta = path.metadata()?;
     let size = meta.len();
     let modified = meta.modified()?.duration_since(UNIX_EPOCH)?.as_micros() as i64;
-    let key = path.file_name().unwrap_or_default().to_string_lossy();
+    let key = source.key(path);
     let saved = db
         .query_row(
             "SELECT length,modified,session,cursor FROM files WHERE file=?1",
-            [key.as_ref()],
+            [&key],
             |r| {
                 Ok((
                     r.get::<_, u64>(0)?,
@@ -189,7 +265,7 @@ fn ingest(
             },
         )
         .optional()?;
-    if !current
+    if !growing
         && saved
             .as_ref()
             .is_some_and(|p| p.0 == size && p.1 == modified)
@@ -216,12 +292,31 @@ fn ingest(
     // Replay the active log on first use after restarting, even if its events
     // are already indexed. Never import injuries from an archived log.
     let saved = saved.filter(|_| !current || injuries.session == session.started);
+    if saved
+        .as_ref()
+        .is_some_and(|(len, modified_at, started, _)| {
+            *len == size && *modified_at == modified && *started == session.started
+        })
+    {
+        return Ok((session, None));
+    }
+    let header = file.fill_buf()?;
+    let Some(mode) = source::classify(&header[..header.len().min(64 * 1024)]) else {
+        return Ok((Session::default(), None));
+    };
+    if mode.channel() != source.channel {
+        // Older versions trusted the folder. Quarantine previously indexed
+        // foreign rows without erasing any historical data.
+        db.execute(
+            "INSERT OR IGNORE INTO excluded_sessions(session)
+             SELECT ?1 WHERE EXISTS (SELECT 1 FROM events WHERE session=?1)",
+            [&session.started],
+        )?;
+        return Ok((Session::default(), None));
+    }
     let mut resumed = false;
-    if let Some((old_size, old_modified, first, offset)) = saved {
-        if first == session.started && size == old_size && modified == old_modified {
-            return Ok((session, None));
-        }
-        if current && first == session.started && size > old_size && offset <= size {
+    if let Some((old_size, _, first, offset)) = saved {
+        if growing && first == session.started && size > old_size && offset <= size {
             let mut handle = file.into_inner().into_inner();
             handle.seek(SeekFrom::Start(offset))?;
             file = BufReader::with_capacity(128 * 1024, handle.take(size - offset));
@@ -234,19 +329,36 @@ fn ingest(
         injuries.tiers = [0; 6];
     }
     let tx = db.transaction()?;
+    if mode == Mode::Hotfix {
+        tx.execute(
+            "INSERT OR IGNORE INTO hotfix_sessions(session) VALUES(?1)",
+            [&session.started],
+        )?;
+    }
     let mut accepted = None;
     {
         let mut save = tx.prepare_cached(
             "INSERT OR IGNORE INTO events(at,session,build,kind,mission,title)
                     VALUES(?1,?2,?3,?4,lower(?5),?6)",
         )?;
+        let mut notices = activity::Reader::default();
         loop {
             line.clear();
             let n = file.read_until(b'\n', &mut line)?;
-            if n == 0 || (current && !line.ends_with(b"\n")) {
+            if n == 0 || (growing && !line.ends_with(b"\n")) {
+                // A notification can be split across writes, even after a newline.
+                if growing {
+                    if let Some(start) = notices.pending_offset() {
+                        cursor = start;
+                    }
+                }
                 break;
             }
             cursor += n as u64;
+            if let Some((at, kind, title)) = notices.read(&line, cursor - n as u64) {
+                save.execute(params![at, session.started, session.build, kind, "", title])?;
+                continue;
+            }
             let Some(payload) = line.get(26..).and_then(|s| s.strip_prefix(b" [Notice] <")) else {
                 continue;
             };
@@ -294,7 +406,7 @@ fn ingest(
                 ])?;
                 // Only newly appended notices in the running Game.log can open a view.
                 // Initial scans, rotations, duplicate lines and archives stay silent.
-                if resumed && inserted == 1 && item.kind == "accepted" {
+                if current && resumed && inserted == 1 && item.kind == "accepted" {
                     accepted = Some(tx.last_insert_rowid());
                 }
             }
@@ -302,7 +414,7 @@ fn ingest(
     }
     tx.execute(
         "INSERT OR REPLACE INTO files VALUES(?1,?2,?3,?4,?5)",
-        params![key.as_ref(), size, modified, session.started, cursor],
+        params![key, size, modified, session.started, cursor],
     )?;
     tx.commit()?;
     Ok((session, accepted))
@@ -367,7 +479,7 @@ pub fn injury_tiers(ch: Channel, build: &str) -> Option<[u8; 6]> {
         && state.current.build == build)
         .then_some(state.injuries)
 }
-fn backups(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+fn backups(root: &Path) -> std::io::Result<Vec<((SystemTime, u64), PathBuf)>> {
     let dir = root.join("logbackups");
     if !dir.exists() {
         return Ok(vec![]);
@@ -377,12 +489,28 @@ fn backups(root: &Path) -> std::io::Result<Vec<PathBuf>> {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
         if name.starts_with("game") && name.ends_with(".log") && entry.file_type()?.is_file() {
-            files.push((entry.metadata()?.modified()?, entry.path()))
+            let meta = entry.metadata()?;
+            files.push(((meta.modified()?, meta.len()), entry.path()))
         }
     }
     files.sort_unstable_by_key(|file| std::cmp::Reverse(file.0));
-    Ok(files.into_iter().map(|(_, path)| path).collect())
+    Ok(files)
 }
+const FOLDERS: [&str; 3] = ["LIVE", "HOTFIX", "PTU"];
+
+fn library_root(ch: Channel) -> Option<PathBuf> {
+    let other = if ch == Channel::Live {
+        Channel::Ptu
+    } else {
+        Channel::Live
+    };
+    [ch, other].into_iter().find_map(|c| {
+        let (dir, build) = catalog::active(c)?;
+        let install = crate::outfit::installation(&dir, c, &build).ok()?;
+        Some(install.parent()?.to_owned())
+    })
+}
+
 fn record(db: &Connection, s: &Session, c: Change) -> rusqlite::Result<()> {
     if s.started.is_empty() {
         return Ok(());
@@ -411,20 +539,61 @@ fn run(ch: Channel, state: &Mutex<State>, rx: mpsc::Receiver<Change>) -> ResultB
     let mut last = None;
     let mut last_scan = None::<Instant>;
     let mut injuries = crate::injuries::Injuries::default();
+    let mut last_logs = Vec::new();
+    let mut archive_errors = false;
+    let mut checked = std::collections::HashMap::new();
     loop {
-        let root = catalog::active(ch)
-            .and_then(|(dir, build)| crate::outfit::installation(&dir, ch, &build).ok());
-        let (current, accepted) = root
+        let running = crate::live::journal_install(ch);
+        let root = running
             .as_ref()
-            .map(|r| r.join("Game.log"))
-            .filter(|p| p.is_file())
-            .and_then(|p| ingest(&mut db, &p, true, &mut injuries).ok())
-            .unwrap_or_default();
+            .and_then(|p| p.parent().map(Path::to_owned))
+            .or_else(|| library_root(ch));
+        let active = running
+            .as_ref()
+            .and_then(|p| p.file_name()?.to_str())
+            .unwrap_or(ch.name());
+        let mut current = Session::default();
+        let mut accepted = None;
+        let mut logs = Vec::new();
+        let mut log_error = false;
+        let mut folders = Vec::new();
+        if let Some(root) = root {
+            for folder in FOLDERS {
+                let dir = root.join(folder);
+                if !dir.is_dir() {
+                    continue;
+                }
+                let source = Source::new(ch, folder);
+                let path = dir.join("Game.log");
+                folders.push((source, dir));
+                if !path.is_file() {
+                    continue;
+                }
+                let role = if folder.eq_ignore_ascii_case(active) {
+                    Role::Active
+                } else {
+                    Role::Secondary
+                };
+                match read_log(&mut db, &path, source, role, &mut injuries) {
+                    Ok((session, seq)) => {
+                        logs.push((path, session.started.clone()));
+                        if role == Role::Active {
+                            current = session;
+                            accepted = seq;
+                        }
+                    }
+                    Err(_) => log_error = true,
+                }
+            }
+        }
+        let rotated = logs != last_logs;
+        last_logs = logs;
         let change = last.as_ref() != Some(&current);
         if change {
             last = Some(current.clone())
         }
-        let scan = change || last_scan.is_none_or(|t| t.elapsed() > Duration::from_secs(300));
+        let scan =
+            change || rotated || last_scan.is_none_or(|t| t.elapsed() > Duration::from_secs(300));
         {
             let mut s = state.lock().unwrap();
             if change {
@@ -438,28 +607,36 @@ fn run(ch: Channel, state: &Mutex<State>, rx: mpsc::Receiver<Change>) -> ResultB
             s.missing = current.started.is_empty();
             s.ready = true;
             s.scanning = scan;
+            s.partial = archive_errors || log_error;
         }
         if scan {
-            let mut partial = false;
-            if let Some(dir) = root {
-                match backups(&dir) {
-                    Ok(paths) => {
-                        for path in paths {
-                            if import(&mut db, &path, false).is_err() {
-                                partial = true
-                            }
-                            for c in rx.try_iter() {
-                                record(&db, &current, c)?
-                            }
-                        }
+            archive_errors = false;
+            // Duplicated libraries can contain hundreds of foreign backups.
+            // Avoid reopening unchanged headers on each five-minute pass.
+            let mut next_checked = std::collections::HashMap::new();
+            for (source, dir) in folders {
+                let Ok(paths) = backups(&dir) else {
+                    archive_errors = true;
+                    continue;
+                };
+                for (stamp, path) in paths {
+                    if checked.get(&path) != Some(&stamp)
+                        && read_log(&mut db, &path, source, Role::Archive, &mut injuries).is_err()
+                    {
+                        archive_errors = true;
+                    } else {
+                        next_checked.insert(path, stamp);
                     }
-                    Err(_) => partial = true,
+                    for c in rx.try_iter() {
+                        record(&db, &current, c)?
+                    }
                 }
             }
+            checked = next_checked;
             last_scan = Some(Instant::now());
             let mut s = state.lock().unwrap();
             s.scanning = false;
-            s.partial = partial;
+            s.partial = archive_errors || log_error;
         }
         let watch = ch == Channel::Live && crate::startup::opens_contracts();
         let next = Instant::now() + Duration::from_secs(if watch { 1 } else { 3 });
@@ -540,6 +717,8 @@ pub struct History {
     missing: bool,
     partial: bool,
     events: Vec<Event>,
+    hotfix_sessions: Vec<String>,
+    excluded_sessions: Vec<String>,
 }
 fn history(ch: Channel, after: i64) -> ResultBox<History> {
     let s = worker(ch).state.lock().unwrap().clone();
@@ -552,6 +731,8 @@ fn history(ch: Channel, after: i64) -> ResultBox<History> {
         missing: s.missing,
         partial: s.partial,
         events: vec![],
+        hotfix_sessions: vec![],
+        excluded_sessions: vec![],
     };
     if !s.ready {
         return Ok(out);
@@ -562,9 +743,21 @@ fn history(ch: Channel, after: i64) -> ResultBox<History> {
             .join(format!("{}.sqlite", ch.name())),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
+    // Session tags may arrive after previously indexed rows during backfill.
+    // Report them separately so those rows update even with no new event IDs.
+    if ch == Channel::Live {
+        out.hotfix_sessions = db
+            .prepare("SELECT session FROM hotfix_sessions")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+    }
+    out.excluded_sessions = db
+        .prepare("SELECT session FROM excluded_sessions")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
     out.events=db.prepare("SELECT e.seq,e.at,e.session,e.build,e.kind,e.mission,e.title,e.delta,d.n
         FROM events e LEFT JOIN refinery_done d ON e.kind='refinery' AND d.at=e.at AND d.station=e.title
-        WHERE e.seq>?1 ORDER BY e.seq")?
+        WHERE e.seq>?1 AND e.session NOT IN (SELECT session FROM excluded_sessions) ORDER BY e.seq")?
         .query_map([after],|r|Ok(Event{seq:r.get(0)?,at:r.get(1)?,session:r.get(2)?,build:r.get(3)?,
             kind:r.get(4)?,mission:r.get(5)?,title:r.get(6)?,delta:r.get(7)?,order_count:r.get(8)?}))?.collect::<rusqlite::Result<_>>()?;
     Ok(out)
@@ -637,6 +830,250 @@ mod tests {
         );
     }
     use std::io::Write;
+    fn import_hotfix(db: &mut Connection, path: &Path, growing: bool) -> ResultBox<Session> {
+        read_log(
+            db,
+            path,
+            Source::new(Channel::Live, "HOTFIX"),
+            if growing {
+                Role::Secondary
+            } else {
+                Role::Archive
+            },
+            &mut Default::default(),
+        )
+        .map(|r| r.0)
+    }
+
+    #[test]
+    fn moved_logs_follow_the_original_environment_in_all_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("Game.log");
+        for channel in [Channel::Ptu, Channel::Live] {
+            let mut db = open(tmp.path(), channel).unwrap();
+            for folder in FOLDERS {
+                for (env, plan, at) in [
+                    ("ptu", "Test", "<2026-01-02T03:04:05.001Z>"),
+                    ("pub", "Real", "<2026-01-02T03:05:06.001Z>"),
+                ] {
+                    fs::write(&path,format!("{at} Build(1)\n{at} [Notice] <Init> Process sc-client started (Local: id. Env: {env}-sc-alpha-1).\n{at} Branch: sc-alpha-4.8.0\n{at} [Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: {plan}\" [3] to queue.\n")).unwrap();
+                    let session = read_log(
+                        &mut db,
+                        &path,
+                        Source::new(channel, folder),
+                        Role::Secondary,
+                        &mut Default::default(),
+                    )
+                    .unwrap()
+                    .0;
+                    assert_eq!(
+                        !session.started.is_empty(),
+                        (channel == Channel::Ptu) == (env == "ptu")
+                    );
+                }
+            }
+            assert_eq!(
+                db.query_row("SELECT count(*) FROM events", [], |r| r.get::<_, usize>(0))
+                    .unwrap(),
+                1
+            );
+            let name: String = db
+                .query_row("SELECT title FROM events", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(
+                name,
+                if channel == Channel::Ptu {
+                    "Test"
+                } else {
+                    "Real"
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn hotfix_cursors_are_independent_and_receipts_survive_rotation_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let live = tmp.path().join("LIVE");
+        let hotfix = tmp.path().join("HOTFIX");
+        fs::create_dir_all(&live).unwrap();
+        fs::create_dir_all(&hotfix).unwrap();
+        let mut db = open(tmp.path(), Channel::Live).unwrap();
+        let primary = live.join("Game.log");
+        let extra = hotfix.join("Game.log");
+        let at = "<2026-01-02T03:04:05.001Z>";
+        let hud = "[Notice] <SHUDEvent_OnNotification> Added notification";
+        fs::write(&primary, format!("{at} Build(1)\n{at} Executable: D:\\SC\\LIVE\\Bin64\\StarCitizen.exe\n{at} Branch: sc-alpha-4.8.0\n{at} {hud} \"Received Blueprint: One\" [2] to queue.\n")).unwrap();
+        import(&mut db, &primary, true).unwrap();
+        let later = "<2026-01-02T13:04:05.001Z>";
+        let mut file = File::create(&extra).unwrap();
+        writeln!(file,"{later} Build(2)\n{later} Executable: D:\\SC\\HOTFIX\\Bin64\\StarCitizen.exe\n{later} Branch: sc-alpha-4.8.0-hotfix").unwrap();
+        write!(
+            file,
+            "{later} {hud} \"Received Blueprint: Two\" [2] to queue."
+        )
+        .unwrap();
+        let session = import_hotfix(&mut db, &extra, true).unwrap();
+        let receipts = |db: &Connection| {
+            db.query_row(
+                "SELECT count(*) FROM events WHERE kind='blueprint'",
+                [],
+                |r| r.get::<_, usize>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(receipts(&db), 1);
+        writeln!(
+            file,
+            "\n{later} {hud} \"Contract Accepted: Test\" [3] to queue. MissionId: [{ID}]"
+        )
+        .unwrap();
+        let mut health = crate::injuries::Injuries::default();
+        health.session = "live".into();
+        let (updated, opened) = read_log(
+            &mut db,
+            &extra,
+            Source::new(Channel::Live, "HOTFIX"),
+            Role::Secondary,
+            &mut health,
+        )
+        .unwrap();
+        assert_eq!(session, updated);
+        assert_eq!(opened, None);
+        assert_eq!(health.session, "live");
+        assert_eq!(import_hotfix(&mut db, &extra, true).unwrap(), session);
+        assert_eq!(receipts(&db), 2);
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM files", [], |r| r.get::<_, usize>(0))
+                .unwrap(),
+            2
+        );
+        let backup = hotfix.join("Game Build(2).log");
+        fs::copy(&extra, &backup).unwrap();
+        import_hotfix(&mut db, &backup, false).unwrap();
+        import_hotfix(&mut db, &backup, false).unwrap();
+        assert_eq!(receipts(&db), 2);
+        assert_eq!(
+            db.query_row("SELECT session FROM hotfix_sessions", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            session.started
+        );
+        assert_eq!(
+            db.query_row(
+                "SELECT count(*) FROM events WHERE kind='accepted'",
+                [],
+                |r| r.get::<_, usize>(0)
+            )
+            .unwrap(),
+            1
+        );
+    }
+
+    #[test]
+    fn previously_indexed_live_hotfix_build_gets_a_label_without_duplicate_receipts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("Game Build(1234).log");
+        let at = "<2026-01-02T03:04:05.001Z>";
+        fs::write(&path, format!("{at} Build(1234)\n{at} Executable: D:\\SC\\LIVE\\Bin64\\StarCitizen.exe\n{at} Branch: sc-alpha-4.10.0-hotfix\r\n{at} [Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: Sample\" [2] to queue.\r\n")).unwrap();
+        let mut db = open(tmp.path(), Channel::Live).unwrap();
+        import(&mut db, &path, false).unwrap();
+        db.execute_batch("DELETE FROM hotfix_sessions; PRAGMA user_version=2;")
+            .unwrap();
+        drop(db);
+        let mut db = open(tmp.path(), Channel::Live).unwrap();
+        import(&mut db, &path, false).unwrap();
+        assert_eq!(db.query_row("SELECT count(*) FROM events JOIN hotfix_sessions USING(session) WHERE title='Sample'", [], |r|r.get::<_,usize>(0)).unwrap(),1);
+    }
+
+    #[test]
+    fn channel_cleanup_preserves_member_and_party_events() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = open(tmp.path(), Channel::Live).unwrap();
+        let kinds = [
+            "channel_joined",
+            "channel_left",
+            "channel_member_joined",
+            "channel_member_left",
+            "member_left",
+            "party_left",
+        ];
+        for kind in kinds {
+            db.execute(
+                "INSERT INTO events(at,session,build,kind,mission,title)
+                 VALUES('2026-01-01T10:00:00.000Z','s','1',?1,'','Crew')",
+                [kind],
+            )
+            .unwrap();
+        }
+        db.pragma_update(None, "user_version", 1).unwrap();
+        drop(db);
+        let db = open(tmp.path(), Channel::Live).unwrap();
+        let remaining = db
+            .prepare("SELECT kind FROM events ORDER BY seq")
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(remaining, &kinds[2..]);
+    }
+
+    #[test]
+    fn activity_reindexes_once_and_resumes_a_split_notice() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let path = dir.join("Game.log");
+        let mut file = File::create(&path).unwrap();
+        let hud =
+            "<2026-01-01T10:00:01.000Z> [Notice] <SHUDEvent_OnNotification> Added notification";
+        writeln!(file, "<2026-01-01T10:00:00.000Z> Build(1)\n<2026-01-01T10:00:00.000Z> Executable: D:\\SC\\LIVE\\Bin64\\StarCitizen.exe\n<2026-01-01T10:00:00.000Z> Branch: sc-alpha-4.8.0").unwrap();
+        for label in [
+            "Fined 20000 UEC",
+            "Fined 20000 UEC",
+            "Pilot committed Grievous Bodily Harm against you",
+            "Pilot committed Homicide against you",
+        ] {
+            writeln!(file, "{hud} \"{label}: \" [1] to queue.").unwrap();
+        }
+        let mut db = open(dir, Channel::Live).unwrap();
+        import(&mut db, &path, false).unwrap();
+        // Simulate an older index with this file fully consumed and a wallet entry.
+        db.execute_batch(
+            "DELETE FROM events;
+            INSERT INTO events VALUES(1,'2026-01-01T10:00:00.000Z','s','1','wallet','','',50);
+            PRAGMA user_version=0;",
+        )
+        .unwrap();
+        drop(db);
+        let mut db = open(dir, Channel::Live).unwrap();
+        import(&mut db, &path, false).unwrap();
+        drop(db);
+        let mut db = open(dir, Channel::Live).unwrap();
+        let cursor: u64 = db
+            .query_row("SELECT cursor FROM files", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(cursor, file.metadata().unwrap().len());
+        let mut injuries = crate::injuries::Injuries::default();
+        writeln!(file, "{hud} \"Party:").unwrap();
+        assert_eq!(ingest(&mut db, &path, true, &mut injuries).unwrap().1, None);
+        writeln!(
+            file,
+            "<2026-01-01T10:00:01.002Z> Pilot connected\" [2] to queue."
+        )
+        .unwrap();
+        assert_eq!(ingest(&mut db, &path, true, &mut injuries).unwrap().1, None);
+        let counts: (i64, i64, i64) = db
+            .query_row(
+                "SELECT count(*),sum(delta),sum(kind='party_online' AND title='Pilot'
+              AND at='2026-01-01T10:00:01.000Z') FROM events",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(counts, (5, 50, 1));
+    }
+
     const ID: &str = "11111111-2222-3333-4444-555555555555";
     const DEF: &str = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     #[test]
@@ -696,7 +1133,7 @@ mod tests {
         let mut file = File::create(&path).unwrap();
         writeln!(
             file,
-            "<2026-01-01T10:00:00.000Z> BackupNameAttachment=\" Build(1234) ...\""
+            "<2026-01-01T10:00:00.000Z> BackupNameAttachment=\" Build(1234) ...\"\n<2026-01-01T10:00:00.000Z> Executable: D:\\SC\\LIVE\\Bin64\\StarCitizen.exe\n<2026-01-01T10:00:00.000Z> Branch: sc-alpha-4.8.0"
         )
         .unwrap();
         write!(file,"<2026-01-01T10:00:01.123Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Contract Accepted:  Sample: \" [1] to queue. MissionId: [{ID}]").unwrap();
@@ -751,7 +1188,7 @@ mod tests {
         let mut db = open(&dir, Channel::Ptu).unwrap();
         assert_eq!(rows(&db), 1);
         let other = dir.join("Game Older.log");
-        fs::write(&other,"<2025-12-01T10:00:00.000Z> Build(1234)\n<2025-12-01T10:01:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification \"3 Refinery Work Orders have been Completed at Levski: \" [3] to queue.\n").unwrap();
+        fs::write(&other,"<2025-12-01T10:00:00.000Z> Build(1234)\n<2025-12-01T10:00:00.000Z> Executable: D:\\SC\\LIVE\\Bin64\\StarCitizen.exe\n<2025-12-01T10:00:00.000Z> Branch: sc-alpha-4.8.0\n<2025-12-01T10:01:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification \"3 Refinery Work Orders have been Completed at Levski: \" [3] to queue.\n").unwrap();
         import(&mut db, &other, false).unwrap();
         import(&mut db, &other, false).unwrap();
         assert_eq!(count(&db), 4);

@@ -137,7 +137,7 @@ namespace Voice {
     const search=currentSearch()
     const options=[
       tool("display","Open a view. query is a resource in English (Gold, Gold (Ore)), a city or terminal, an item, plan, ore, journal filter or route origin. buy is true for player buying from a terminal. Omit ship unless explicitly requested. Use completed for the list of successful contracts (contrats réussis, complétés, missions terminées), last_completed only for the single latest success. For routes, an origin and a ship or free SCU suffice. Never ask for a destination or budget unless the user asks you to choose one. Levski with a C2 means query Levski, ship C2, no to or budget. The ore is Torite.",{
-        view:{...choice(views),description:"Use new_blueprints for nouveaux plans, blueprints ajoutés depuis la dernière mise à jour, new blueprints in the latest game patch. Use owned for mes plans, mes blueprints, les blueprints que je possède, plans obtenus, my blueprints. Use blueprints for the full catalogue."},
+        view:{...choice(views),description:"Use new_blueprints for derniers plans reçus, nouveaux plans, new or recently received blueprints. This lists Journal receipts newest first. Use owned for mes plans, mes blueprints, les blueprints que je possède, plans obtenus, my blueprints. Use blueprints for the full catalogue."},
         owned:{type:"boolean",description:"True only for owned blueprints, including plans que je possède."},
         primary_only:{type:"boolean",description:"Mining only. True for primary ores only (uniquement les minerais principaux), false to show all ores again. For a filter change in Mining omit query and system to keep the current Near me area and search."},
         query:{...text,description:"For ships pass the model as heard, including its number and variant, even if spelling or word order is uncertain. The local catalogue finds the match. For plans include the item name only. Omit for all owned blueprints. For routes, departure terminal only."},
@@ -193,9 +193,9 @@ namespace Voice {
     let target=short(a.view),q=short(a.query)
     if((target==="journal"||target==="contracts")&&Journal.isCompletedFilter(q))target="completed"
     if(!views.includes(target))return {shown:false}
-    if(target==="blueprints"||target==="new_blueprints"){
+    if(target==="blueprints"||target==="new_blueprints"||target==="owned"){
       const request=q.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").trim()
-      const fresh=/^(?:(?:les|the|tous les|all) )?(?:(?:nouveaux|new) (?:plans?|blueprints?)|(?:plans?|blueprints?) (?:ajoutes?|nouveaux|added))(?: (?:dans|depuis|de|in|from|since|au|du|lors de) (?:la |le |the )?(?:derniere? |latest |last )?(?:mise a jour|maj|patch|update)(?: (?:du jeu|star citizen|de star citizen))?)?[.!?]?$/
+      const fresh=/^(?:(?:mes|les|the|my|tous les|all) )?(?:(?:nouveaux|derniers|new|latest|recent|recently received) (?:plans?|blueprints?)(?: recus?)?|(?:plans?|blueprints?) (?:nouveaux|recents?|recus? recemment|recently received))[.!?]?$/
       if(fresh.test(request)){target="new_blueprints";q=""}
     }
     if(target==="blueprints"||target==="owned"){

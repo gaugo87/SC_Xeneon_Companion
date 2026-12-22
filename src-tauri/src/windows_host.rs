@@ -50,7 +50,10 @@ pub fn save(channel: Channel, phrase: Zeroizing<String>) -> Result<(), &'static 
     }
     save_name(target(channel), phrase)
 }
-pub(crate) fn save_name(mut name: Vec<u16>, mut phrase: Zeroizing<String>) -> Result<(), &'static str> {
+pub(crate) fn save_name(
+    mut name: Vec<u16>,
+    mut phrase: Zeroizing<String>,
+) -> Result<(), &'static str> {
     unsafe {
         let mut cred: CREDENTIALW = zeroed();
         cred.Type = CRED_TYPE_GENERIC;
@@ -76,6 +79,8 @@ pub fn forget(channel: Channel) -> Result<(), &'static str> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Game {
     pub channel: Channel,
+    pub root: std::path::PathBuf,
+    pub hotfix: bool,
     pub build: Option<String>,
     pub pid: u32,
 }
@@ -90,19 +95,24 @@ fn identify(path: &Path, pid: u32) -> Option<Game> {
         return None;
     }
     let root = bin.parent()?;
-    let channel = match root.file_name()?.to_str()?.to_ascii_uppercase().as_str() {
-        "LIVE" => Channel::Live,
+    let folder = root.file_name()?.to_str()?.to_ascii_uppercase();
+    let channel = match folder.as_str() {
+        "LIVE" | "HOTFIX" => Channel::Live,
         "PTU" => Channel::Ptu,
         _ => return None,
     };
-    let build = fs::read(root.join("build_manifest.id"))
-        .ok()
-        .and_then(|b| {
-            serde_json::from_slice::<serde_json::Value>(
-                b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b),
-            )
+    let manifest = fs::read(root.join("build_manifest.id")).ok().and_then(|b| {
+        serde_json::from_slice::<serde_json::Value>(b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b))
             .ok()
-        })
+    });
+    let hotfix = folder == "HOTFIX"
+        || channel == Channel::Live
+            && manifest
+                .as_ref()
+                .and_then(|v| v["Data"]["Branch"].as_str())
+                .is_some_and(|s| s.to_ascii_lowercase().ends_with("-hotfix"));
+    let build = manifest
+        .as_ref()
         .and_then(|v| {
             let n = &v["Data"]["RequestedP4ChangeNum"];
             n.as_str()
@@ -112,6 +122,8 @@ fn identify(path: &Path, pid: u32) -> Option<Game> {
         .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
     Some(Game {
         channel,
+        root: root.to_owned(),
+        hotfix,
         build,
         pid,
     })
@@ -187,7 +199,26 @@ mod tests {
             assert_eq!(identify(Path::new(&p), 1).unwrap().channel.name(), name);
         }
         assert!(identify(Path::new("fixture/EPTU/Bin64/StarCitizen.exe"), 1).is_none());
+        let hotfix = identify(Path::new("fixture/HOTFIX/Bin64/StarCitizen.exe"), 1).unwrap();
+        assert!(hotfix.hotfix);
+        assert_eq!(hotfix.channel, Channel::Live);
         assert_ne!(target(Channel::Live), target(Channel::Ptu));
+    }
+    #[test]
+    fn hotfix_manifest_in_live_keeps_its_label() {
+        let root = tempfile::tempdir().unwrap();
+        for folder in ["LIVE", "PTU"] {
+            let dir = root.path().join(folder);
+            fs::create_dir(&dir).unwrap();
+            fs::write(
+                dir.join("build_manifest.id"),
+                r#"{"Data":{"Branch":"sc-alpha-4.8.0-hotfix","RequestedP4ChangeNum":"123"}}"#,
+            )
+            .unwrap();
+            let game = identify(&dir.join("Bin64/StarCitizen.exe"), 1).unwrap();
+            assert_eq!(game.hotfix, folder == "LIVE");
+            assert_eq!(game.build.as_deref(), Some("123"));
+        }
     }
 }
 // Validate ownership of the local endpoint before providing any credential.

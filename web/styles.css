@@ -718,6 +718,7 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 .jrDetails{min-width:0;flex:1}
 .jrMeta{margin-bottom:4rem;color:var(--steel);font-size:16rem}
 .jrMeta b{font-size:15rem}
+.jrMeta .jrHotfix{margin-left:10rem;padding:1rem 5rem;font-size:13rem;letter-spacing:1rem;color:#91dbff;background:#1f4764;border:1rem solid #457b99}
 .jrDetails strong{font-size:21rem}
 .bpMission strong.contractCaption,.msRun strong.contractCaption,.jrDetails strong.contractCaption{display:flex;align-items:center;gap:8rem}
 .contractCaption .contractName{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -729,6 +730,12 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 #missions h2 .rewardTag{display:inline-block;vertical-align:middle;margin-left:8rem;font-size:18rem;line-height:23rem;max-width:100%}
 .completed .jrMeta b,.wallet .jrMeta b,.refinery .jrMeta b{color:#8ce4c5}
 #journal .jrRow.refinery{border-left-color:#8ce4c5}
+#journal .jrRow.fine{border-left-color:var(--gold)}
+#journal .fine .jrMeta b{color:var(--gold)}
+#journal .jrRow.jrAttack{border-left-color:#ffa396}
+#journal .jrAttack .jrMeta b{color:#ffa396}
+#journal .party_online .jrMeta b{color:#8ce4c5}
+#journal .party_offline .jrMeta b{color:var(--steel)}
 :is(.abandoned,.failed) .jrMeta b{color:#ffa396}
 .blueprint .jrMeta b{color:var(--gold)}
 .jrNote{color:var(--steel);font-size:17rem}

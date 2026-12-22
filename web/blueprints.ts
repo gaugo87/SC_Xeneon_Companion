@@ -1,5 +1,5 @@
 namespace Blueprints {
-  type Plan={id:string,tier:number,name:string,product:string,seconds:number|null,missions:number,standard:boolean,added?:boolean|null}
+  type Plan={id:string,tier:number,name:string,product:string,seconds:number|null,missions:number,standard:boolean}
   type Entry=Plan&{label:string,search:string,alt:string}
   export type Material={name:string,quantity:number|null,unit:string,quality:number|null,optional:boolean,choice:number|null}
   type Mission={title:string,giver:string,variants:number,rank:string|null,pool:number|null,once:boolean}
@@ -22,6 +22,7 @@ namespace Blueprints {
     .replace(/^neutrino racing (flight suit|helmet) (\w+)$/,"$2 racing $1")
   const byName=new Map<string,Entry|null>()
   const owned=new Set<Entry>()
+  const recent=new Set<Entry>()
   let logged:string[]=[],unmatched:string[]=[],historyStatus=""
   function indexNames(){
     byName.clear()
@@ -36,24 +37,26 @@ namespace Blueprints {
     updateOwned()
   }
   function updateOwned(){
-    owned.clear()
+    owned.clear();recent.clear()
     for(const p of entries??[])if(p.standard)owned.add(p)
     unmatched=[]
     for(const raw of logged){
       const title=GameText.label(raw)
       const entry=byName.get(titleKey(title))
-      if(entry)owned.add(entry)
+      if(entry){owned.add(entry);recent.add(entry)}
       else unmatched.push(title)
     }
   }
   export function logsChanged(ch:Channel,names:ReadonlySet<string>,status:string){
     if(ch!==channel)return
-    const changed=names.size!==logged.length||logged.some(name=>!names.has(name))
-    const redraw=changed||(status!==historyStatus&&filter==="Owned")
+    const newestFirst=[...names]
+    const changed=newestFirst.length!==logged.length||newestFirst.some((name,i)=>name!==logged[i])
+    const redraw=changed||(status!==historyStatus&&(filter==="Owned"||filter==="New"))
     historyStatus=status
     if(changed){
-      logged=[...names]
+      logged=newestFirst
       updateOwned()
+      if(filter==="New")PanelScroll.forget("Blueprints","Plan suggestions")
     }
     if(redraw&&entries)draw()
   }
@@ -70,7 +73,6 @@ namespace Blueprints {
     if(get("plans").hidden||!entries||error)return {shown:false,status:error||"Unavailable"}
     if(selected&&detail)return {shown:true,recipe:selected.label,materials:detail.materials.slice(0,12),
       incomplete:detail.incomplete||detail.materials.length>12,possibleMissions:detail.sources.length}
-    if(filter==="New"&&!hasBaseline())return {shown:true,filter,comparisonAvailable:false,status:tr(noBaseline)}
     const found=matches(query)
     return {shown:true,filter,count:found.length,examples:found.slice(0,6).map(p=>p.label)}
   }
@@ -83,6 +85,7 @@ namespace Blueprints {
   export function filtered(which:"Owned"|"New",name:string){
     selected=undefined;link=undefined;detail=undefined;choosing=false;mode="list"
     filter=which;query=name
+    if(which==="New")PanelScroll.forget("Blueprints")
     LeftPanel.show("plans")
   }
   export function navigate(name:string){
@@ -103,9 +106,36 @@ namespace Blueprints {
     return [[Math.floor(secs/3600),"h"],[Math.floor(secs/60)%60,"m"],[secs%60,"s"]]
       .filter(pair=>pair[0]!==0).map(pair=>pair.join("")).join(" ")||"0s"
   }
+  // Only repair a wrong body part when the other three products independently
+  // agree on the exact name of the same family, variant and crafting tier.
+  function catalogueLabels(plans:Plan[]){
+    type Piece={index:number,slot:string,stated:string,prefix:string,suffix:string}
+    const sets=new Map<string,Piece[]>()
+    const labels=plans.map(p=>GameText.label(p.name))
+    plans.forEach((plan,index)=>{
+      const product=/^(.+?)_(arms|core|helmet|legs)_(\d+(?:_\d+)*)$/i.exec(plan.product)
+      if(!product)return
+      const key=product[1].toLowerCase()+"/"+product[3]+"/"+plan.tier
+      const pieces=sets.get(key)??[]
+      const name=/^(.+?\s)(arms|core|helmet|legs)(\s.*|)$/i.exec(labels[index])
+      pieces.push({index,slot:product[2].toLowerCase(),stated:name?.[2].toLowerCase()??"",
+        prefix:name?.[1]??"",suffix:name?.[3]??""})
+      sets.set(key,pieces)
+    })
+    for(const pieces of sets.values()){
+      if(pieces.length!==4||new Set(pieces.map(p=>p.slot)).size!==4)continue
+      const wrong=pieces.filter(p=>p.slot!==p.stated)
+      if(wrong.length!==1||!wrong[0].stated)continue
+      const target=wrong[0],peer=pieces.find(p=>p!==target)!
+      if(!pieces.every(p=>p.prefix===peer.prefix&&(p===target||p.suffix===peer.suffix)))continue
+      const slot=target.slot[0].toUpperCase()+target.slot.slice(1)
+      labels[target.index]=peer.prefix+slot+peer.suffix
+    }
+    return labels
+  }
   function prepare(plans:Plan[]){
     const names=new Map<string,number>()
-    const labels=plans.map(p=>GameText.label(p.name))
+    const labels=catalogueLabels(plans)
     for(const name of labels)names.set(name,(names.get(name)??0)+1)
     return plans.map((p,i)=>{
       const name=labels[i]
@@ -114,15 +144,15 @@ namespace Blueprints {
       const label=named?name:code.replace(/_/g," ")
       const alt=(names.get(name)??0)>1?p.id.split(".").pop()!.replace(/^BP_CRAFT_/i,"").slice(-14):""
       const search=normalize(p.id.replace(/^CraftingBlueprintRecord\./,""))+" "+normalize(p.product.replace(/^EntityClassDefinition\./,""))
-      return {...p,label,alt,search}
+      return {...p,name,label,alt,search}
     }).sort((a,b)=>a.label.localeCompare(b.label))
   }
   export function update(v:Snapshot,ch:Channel,build:string|null){
-    const mismatch=!!v.channel&&(!v.game_build||v.game_build!==build)
+    const mismatch=!!v.channel&&!(ch==="LIVE"&&v.hotfix)&&(!v.game_build||v.game_build!==build)
     const next=ch+"/"+build+"/"+mismatch
     if(next===context)return
     if(channel!==ch){logged=[];historyStatus=""}
-    byName.clear();owned.clear();unmatched=[]
+    byName.clear();owned.clear();recent.clear();unmatched=[]
     context=next;channel=ch;expected=build??""
     epoch++;loading=false;link=undefined;entries=undefined;selected=undefined;detail=undefined;simulation=undefined
     PanelScroll.forget("Blueprints","Plan suggestions","Rewards","Materials")
@@ -159,13 +189,12 @@ namespace Blueprints {
     if(choosing||mode==="missions"||mode==="craft"){choosing=false;mode="recipe";draw();return}
     epoch++;selected=undefined;detail=undefined;mode="list";error="";draw()
   }
-  const noBaseline="No previous catalogue for this channel. Compare after the next game update."
-  const hasBaseline=()=>entries?.some(p=>p.added!=null)
   function matches(text:string){
     const q=normalize(text)
-    const results=(entries??[]).filter(p=>(filter==="All"||(filter==="Missions"?p.missions>0:filter==="New"?p.added===true:owned.has(p)))
+    const source=filter==="New"?[...recent]:entries??[]
+    const results=source.filter(p=>(filter!=="Missions"||p.missions>0)&&(filter!=="Owned"||owned.has(p))
       &&(!q||normalize(p.label).includes(q)||p.search.includes(q)))
-    if(q){
+    if(q&&filter!=="New"){
       const score=(e:Entry)=>{const n=normalize(e.label);return n===q?0:n.startsWith(q)?1:n.includes(q)?2:3}
       results.sort((a,b)=>score(a)-score(b))
     }
@@ -198,7 +227,7 @@ namespace Blueprints {
     const results=matches(draft)
     const list=element("div","mineSuggestions")
     const menu=PanelScroll.list("Plan suggestions",filter+"/"+draft,list,results,p=>row(p,true),65)
-    if(!results.length)list.append(element("p","",tr(filter==="New"&&!hasBaseline()?noBaseline:"No plans match these filters.")))
+    if(!results.length)list.append(element("p","",tr("No plans match these filters.")))
     const actions=element("div","mineActions")
     actions.append(btn(tr("Show matches  ·  ")+amount(results.length),"selected",()=>{
       query=draft;mode="list";draw()
@@ -215,7 +244,11 @@ namespace Blueprints {
     if(query)bar.append(btn("×","mineClear",()=>{query="";draw()},tr("Clear search")))
     const filters=element("div","bpFilters")
     for(const f of ["All","Missions","Owned","New"]){
-      const option=btn(f==="Missions"?tr("Mission rewards"):tr(f),f===filter?"selected":"",()=>{filter=f;draw()})
+      const option=btn(f==="Missions"?tr("Mission rewards"):tr(f),f===filter?"selected":"",()=>{
+        filter=f
+        if(f==="New")PanelScroll.forget("Blueprints")
+        draw()
+      })
       option.setAttribute("aria-pressed",String(f===filter))
       filters.append(option)
     }
@@ -227,8 +260,8 @@ namespace Blueprints {
       summary=historyStatus||[base?amount(base)+tr(" default"):"",results.length>base?amount(results.length-base)+tr(" from journal"):""]
         .filter(Boolean).join("  ·  ")
     }
-    const missing=filter==="New"&&!hasBaseline()
-    cap.append(element("strong","",(missing?"—":amount(results.length))+" "+(results.length===1?tr("BLUEPRINT"):tr("BLUEPRINTS"))),
+    if(filter==="New")summary=historyStatus||tr("Latest receipts first")
+    cap.append(element("strong","",amount(results.length)+" "+(results.length===1?tr("BLUEPRINT"):tr("BLUEPRINTS"))),
       element("span","",summary))
     if(filter==="Owned"&&unmatched.length&&!query){
       const open=LeftPanel.link(tr("Unmatched")+" · "+unmatched.length,"history",()=>{mode="unmatched";draw()})
@@ -236,7 +269,7 @@ namespace Blueprints {
     }
     const list=element("div","bpResults")
     if(!results.length){
-      const empty=missing?noBaseline:filter==="New"&&!query?"No blueprints added since the previous catalogue.":
+      const empty=filter==="New"&&!query?"No blueprints received in the Journal.":
         filter==="Owned"?"No known owned blueprint matches.":"No matching blueprint."
       list.append(element("p","",tr(empty)),btn(tr("Clear filters"),"",()=>{filter="All";query="";draw()}))
     }

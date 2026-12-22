@@ -1,13 +1,25 @@
 namespace Journal {
   const {btn,element,toggle}=LeftPanel
+  const incidents={fine:"Fine",grievous_harm:"Grievous bodily harm",homicide:"Homicide"}
+  const social={
+    party:"Party update",party_online:"Member connected",party_offline:"Member disconnected",
+    member_joined:"Member joined",member_left:"Member left",party_leader:"New party leader",
+    party_left:"You left the party",party_kicked:"You were removed from the party",party_disbanded:"Party disbanded",
+    invite_declined:"Invitation declined",invite_expired:"Invitation expired",
+    party_launch:"Party launch",launch_accepted:"Party launch accepted",launch_cancelled:"Party launch cancelled",
+    join_failed:"Could not join session",friend_added:"Friend added",incoming_call:"Incoming call",
+    channel_member_joined:"Member joined channel",channel_member_left:"Member left channel"
+  }
   const labels={accepted:"Accepted",completed:"Completed",abandoned:"Abandoned",failed:"Failed",ended:"Ended",
     blueprint:tr("Blueprint"),travel:tr("Location"),wallet:"Wallet",objective:tr("Objective"),definition:tr("Definition"),
-    refinery:"Refining completed"}
+    refinery:"Refining completed",...incidents,...social}
   type Kind=keyof typeof labels
   type Entry={seq:number,at:string,session:string,build:string,kind:Kind,mission:string,title:string,delta:number|null,order_count?:number}
-  type Report={current:string,scanning:boolean,missing:boolean,partial:boolean,events:Entry[]}
+  type Report={current:string,scanning:boolean,missing:boolean,partial:boolean,events:Entry[],hotfix_sessions?:string[],excluded_sessions?:string[]}
   export type Run={id:string,definition:string,accept:Entry,lastSeen:string,objectives:string[],end?:Entry}
-  const filters=["All events","Contracts","Accepted","Completed","Abandoned","Failed","Blueprints","Refining completed","Objectives","Travel","Wallet"] as const
+  const filters=["All events","Contracts","Incidents","Party & session","Refining completed","Accepted","Completed",
+    "Abandoned","Failed","Blueprints","Objectives","Travel","Wallet","Fines","Grievous harm","Homicide",
+    "Party members","Connections","Invitations","Party launch","Channels","Friends & calls"] as const
   type Filter=typeof filters[number]
   type Picker="date"|"session"|"type"
   let dayFormat=new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric"})
@@ -29,6 +41,9 @@ namespace Journal {
   const original:Entry[]=[],runs=new Map<string,Run>()
   // Ownership spans sessions and is independent of the visible journal filters.
   const received=new Set<string>()
+  const hotfix=new Set<string>()
+  const excluded=new Set<string>()
+  let playingHotfix=false
   let timeline:Entry[]=[],filter:Filter="All events",date="",session="",menu:Picker|undefined
   const terminal=(e:Entry)=>["completed","abandoned","failed","ended"].includes(e.kind)
   // Group by mission instance, never by title or definition. Markers often precede acceptance.
@@ -102,6 +117,9 @@ namespace Journal {
       items.push({...e,title,delta})
     }
     timeline=items.sort((a,b)=>a.at>b.at?-1:a.at<b.at?1:b.seq-a.seq)
+    // Keep the latest receipt first, even when older logs are imported later.
+    received.clear()
+    for(const e of timeline)if(e.kind==="blueprint"&&e.title.trim())received.add(e.title.trim())
   }
   // The first snapshot on startup or opt-in is a baseline, never a request to
   // revisit an earlier acceptance. A newer notice supersedes a pending one.
@@ -126,14 +144,25 @@ namespace Journal {
     const token=generation
     invoke<Report>("journal",{channel,after}).then(data=>{
       if(token!==generation)return
-      const changed=data.events.length>0||error||current!==data.current||scanning!==data.scanning||
+      const tagged=hotfix.size
+      if(channel==="LIVE")for(const id of data.hotfix_sessions??[])hotfix.add(id)
+      // Reclassification of a previously indexed, moved file can arrive
+      // after the first page of history. Revoke those receipts as well.
+      const previous=excluded.size
+      for(const id of data.excluded_sessions??[])excluded.add(id)
+      const corrected=previous!==excluded.size
+      if(corrected){
+        const keep=original.filter(e=>!excluded.has(e.session))
+        original.length=0
+        for(const e of keep)original.push(e)
+      }
+      const changed=corrected||tagged!==hotfix.size||data.events.length>0||error||current!==data.current||scanning!==data.scanning||
         missing!==data.missing||partial!==data.partial||!after&&deadline===0
       current=data.current;scanning=data.scanning;partial=data.partial;missing=data.missing;error=""
-      if(data.events.length){
+      if(corrected||data.events.length){
         for(const e of data.events){
-          if(Number.isFinite(Date.parse(e.at))){
+          if(!excluded.has(e.session)&&Number.isFinite(Date.parse(e.at))){
             original.push(e)
-            if(e.kind==="blueprint"&&e.title.trim())received.add(e.title.trim())
           }
           after=Math.max(after,e.seq)
         }
@@ -156,13 +185,14 @@ namespace Journal {
     Blueprints.logsChanged(channel,received,status())
   }
   export function update(v:Snapshot,c:Channel,build:string|null){
-    const tag=[c,build,!!v.channel,v.game_build].join("/")
+    const tag=[c,build,!!v.channel,v.game_build,v.hotfix].join("/")
     if(tag!==context){
-      generation++;context=tag;channel=c;online=!!v.channel;matched=!!build&&(!online||v.game_build===build)
+      playingHotfix=!!v.hotfix&&v.channel==="LIVE"&&c==="LIVE"
+      generation++;context=tag;channel=c;online=!!v.channel;matched=!!build&&(!online||v.game_build===build||playingHotfix)
       pending=false;scanning=true;missing=false;partial=false;error="";current="";after=0;deadline=0
       seenAcceptance=undefined;openAcceptance=0
       timeline=[];original.length=0;dates.clear();runs.clear();date="";session="";menu=undefined
-      received.clear()
+      received.clear();hotfix.clear();excluded.clear()
       Blueprints.logsChanged(channel,received,status())
       PanelScroll.forget("Journal events","Journal menu","Accepted contracts")
       Missions.resetSelection()
@@ -200,6 +230,16 @@ namespace Journal {
       case "Blueprints":return e.kind==="blueprint"
       case "Objectives":return e.kind==="objective"
       case "Travel":return e.kind==="travel"
+      case "Incidents":return Object.hasOwn(incidents,e.kind)
+      case "Fines":return e.kind==="fine"
+      case "Grievous harm":return e.kind==="grievous_harm"
+      case "Party & session":return Object.hasOwn(social,e.kind)
+      case "Party members":return ["member_joined","member_left","party_leader","party_left","party_kicked","party_disbanded","party"].includes(e.kind)
+      case "Connections":return e.kind==="party_online"||e.kind==="party_offline"
+      case "Invitations":return e.kind==="invite_declined"||e.kind==="invite_expired"
+      case "Party launch":return ["party_launch","launch_accepted","launch_cancelled","join_failed"].includes(e.kind)
+      case "Channels":return e.kind==="channel_member_joined"||e.kind==="channel_member_left"
+      case "Friends & calls":return e.kind==="friend_added"||e.kind==="incoming_call"
       default:return labels[e.kind]===filter
     }
   }
@@ -207,7 +247,32 @@ namespace Journal {
     return Locale.language!=="en"&&["accepted","completed","abandoned","failed","ended"].includes(kind)?
       tr(kind):tr(labels[kind])
   }
+  function eventHeading(e:Entry,title=eventName(e.kind)){
+    const heading=element("b","",title)
+    if(hotfix.has(e.session))heading.append(element("span","jrHotfix","HOTFIX"))
+    return heading
+  }
+  function activityRow(e:Entry){
+    const attack=e.kind==="grievous_harm"||e.kind==="homicide"
+    const entry=element("div","jrRow "+e.kind+(attack?" jrAttack":""))
+    const when=element("div","jrTime",time(e.at))
+    when.append(element("small","",day(e.at).slice(0,6)))
+    const detail=element("div","jrDetails"),bar=element("div","jrMeta")
+    let subject=e.title
+    if(e.kind==="fine"){
+      const [value,unit]=subject.split(" ")
+      subject=amount(Number(value))+" "+unit
+    }
+    if(e.kind==="join_failed"&&subject==="Waiting for player shard data to stow")subject=tr(subject)
+    if(attack)subject=tr("Attacker")+" · "+(subject||tr("Name unavailable"))
+    // Keep the event itself prominent when the HUD supplied no usable name.
+    bar.append(eventHeading(e,subject?eventName(e.kind):tr("Party & session")))
+    detail.append(bar,element("strong","",subject||eventName(e.kind)))
+    entry.append(when,detail)
+    return entry
+  }
   function row(e:Entry){
+    if(Object.hasOwn(incidents,e.kind)||Object.hasOwn(social,e.kind))return activityRow(e)
     const run=runs.get(e.mission)
     const close=e.kind==="completed",plan=e.kind==="blueprint"&&matched
     const contract=e.kind==="accepted"||terminal(e)
@@ -222,7 +287,7 @@ namespace Journal {
     when.append(element("small","",day(e.at).slice(0,6)))
     const detail=element("div","jrDetails")
     const bar=element("div","jrMeta")
-    bar.append(element("b","",eventName(e.kind)))
+    bar.append(eventHeading(e))
     if(e.kind==="refinery"&&e.order_count&&e.order_count>1)
       bar.append(element("span","",amount(e.order_count)+" "+tr("Refinery orders completed")))
     if(close)bar.append(element("span","",e.delta!==null?tr("Wallet Δ  ")+sign(e.delta):tr("Wallet Δ  —")))
@@ -248,7 +313,7 @@ namespace Journal {
       ["",...new Set(dated.map(e=>e.session))]
     const selected=pick==="type"?filter:pick==="date"?date:session
     const list=PanelScroll.list("Journal menu",pick,element("div","jrStack"),data,v=>{
-      const label=pick==="session"?v?day(v)+"  ·  "+time(v):tr("All sessions"):tr(v||"All dates")
+      const label=pick==="session"?v?day(v)+"  ·  "+time(v)+(hotfix.has(v)?"  ·  HOTFIX":""):tr("All sessions"):tr(v||"All dates")
       return btn(label,"jrChoice"+(selected===v?" selected":""),()=>change(pick,v))
     },57)
     host.append(list)
@@ -259,7 +324,7 @@ namespace Journal {
     refresh();host.replaceChildren()
     const bar=element("div","jrFilters")
     bar.append(menuButton("type",tr(filter),tr("Event type")),menuButton("date",date||tr("All dates"),tr("Filter by date")),
-      menuButton("session",session?time(session):tr("All sessions"),tr("Filter by session")))
+      menuButton("session",session?time(session)+(hotfix.has(session)?" · HOTFIX":""):tr("All sessions"),tr("Filter by session")))
     host.append(bar)
     const dated=date?timeline.filter(e=>day(e.at)===date):timeline
     if(menu){choices(host,menu,dated);return}
@@ -269,8 +334,9 @@ namespace Journal {
     }
     const items=dated.filter(e=>(!session||session===e.session)&&matches(e))
     const cap=element("div","jrCap")
+    const mode=(session?hotfix.has(session):playingHotfix)?"HOTFIX":channel
     cap.append(element("b","",amount(items.length)+(items.length===1?tr(" EVENT"):tr(" EVENTS"))),
-      element("span","",status()||(session?day(session)+"  ·  ":"")+tr("Local time")))
+      element("span","",mode+"  ·  "+(status()||(session?day(session)+"  ·  ":"")+tr("Local time"))))
     host.append(quick,cap)
     const content=element("div","jrStack")
     if(!items.length)content.append(element("div","msNote",status()||tr("No events match these filters.")))
