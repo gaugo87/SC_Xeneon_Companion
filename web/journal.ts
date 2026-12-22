@@ -181,8 +181,8 @@ namespace Journal {
   }
   function notify(){
     if(!get("journal").hidden)draw()
-    Missions.logsChanged()
     Blueprints.logsChanged(channel,received,status())
+    Missions.logsChanged()
   }
   export function update(v:Snapshot,c:Channel,build:string|null){
     const tag=[c,build,!!v.channel,v.game_build,v.hotfix].join("/")

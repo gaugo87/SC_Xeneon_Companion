@@ -77,9 +77,11 @@ Cargo limits and bonus amounts can appear when a definition gives one fixed valu
 
 **Base rep** appears when the catalogue provides a positive gain and an unambiguous faction. Tap it for estimated successes per rank from zero, assuming constant gains. The minimum contract rank is a requirement rather than a reading of personal reputation.
 
-**Blueprints** appears for known potential rewards. Probabilities use the draw chance and relative weights when a single complete pool is known. Tap a linked plan for its recipe. Return to Contracts to recover the list. In demo mode contract progression is simulated while the brief, reputation and rewards come from the selected catalogue.
+Tap **Blueprints** on a contract to open **Possible blueprints**. A green check marks each plan listed under [**Owned**](#blueprints), including default plans. If you earn a plan while the list is open, the check appears as soon as the Journal recognises the receipt. Tap a linked plan to inspect its recipe, then return to **Contracts** to see the list again.
 
-![Possible rewards opened from the tracked contract with chances for individual blueprints](images/contract-blueprints.png)
+![Foxwell contract with green checks beside the Bulldog, Badger and Galdereen blueprints](images/contract-owned-blueprints.png)
+
+An unchecked plan may still be yours if [older receipts are missing](#what-happens-if-logs-are-cleared). The companion shows [drop chances](images/contract-blueprints.png) when the catalogue provides a single complete reward pool, a draw chance and relative weights. In demo mode the contract progress is simulated. The brief, reputation and rewards come from the selected catalogue.
 
 ## Blueprints
 

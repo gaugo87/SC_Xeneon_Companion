@@ -57,7 +57,12 @@ __TAURI__.core.invoke=async(method,args)=>{
   return {title:"Example",giver:"Issuer",rank:"Applicant",brief:"FOR IMMEDIATE PROCESSING\\n\\n<EM4>Test briefing</EM4> ~mission(Location|Address) " +
     "> About us <\\nCollect <EM>salvage</EM> at the depot.\\n> Requirements <\\n"+"Long text. ".repeat(100),
     gain:100,ranks:[{name:"Senior",threshold:1650,runs:17}],
-    rewards:args.id==="mission-a"?[{id:"sample1",name:"<EM4>Test Drive</EM4>",tier:0,probability:0.2}]:[]}
+    rewards:args.id==="mission-a"?[
+      {id:"sample1",name:"<EM4>Test Drive</EM4>",tier:0,probability:0.2},
+      {id:"sample2",name:"Standard",tier:0,probability:null},
+      {id:"sample1",name:"Test Drive II",tier:1,probability:null},
+      {id:"unknown",name:"Standard",tier:null,probability:null}
+    ]:[]}
 };
 """
 
@@ -69,7 +74,17 @@ def main():
         page = browser.new_page(viewport={"width": 2560, "height": 720})
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.add_init_script(STUB + MINING + PLANS + CONTRACTS)
+        page.add_init_script(STUB + MINING + PLANS + CONTRACTS + """
+          const previous=__TAURI__.core.invoke
+          window.indexLoads=0
+          __TAURI__.core.invoke=async(method,args)=>{
+            if(method==='blueprints'){
+              window.indexLoads++
+              await new Promise(resolve=>window.releaseIndex=resolve)
+            }
+            return previous(method,args)
+          }
+        """)
         page.goto((dist / "index.html").as_uri())
 
         def tap(label):
@@ -110,10 +125,32 @@ def main():
         expect(page.locator(".msRank").last).to_contain_text("17")
         tap("Back to mission")
         tap("Blueprint rewards")
-        expect(page.locator(".msReward")).to_contain_text("20%")
+        # Open rewards before visiting Blueprints. One delayed catalogue read
+        # serves all rows, without replacing the button while it is pressed.
+        rows=page.locator(".msReward")
+        expect(rows).to_have_count(4)
+        expect(rows.first).to_contain_text("20%")
+        assert page.evaluate("window.indexLoads")==1
+        page.evaluate("window.beforeIndex=document.querySelector('.msReward');window.releaseIndex()")
+        marked=page.locator(".msReward.bpOwned .msRewardName")
+        expect(marked).to_have_text(["Standard"])
+        expect(rows.nth(1)).to_have_attribute("aria-description","Default blueprint")
+        assert page.evaluate("beforeIndex===document.querySelector('.msReward')")
+        # A new receipt must update the open list, without matching another
+        # tier or an unlinked item sharing a default blueprint's display name.
+        page.evaluate("""window.planLogs=[{seq:1,at:"2026-03-01T10:00:00.000Z",
+          session:"old",build:"1",kind:"blueprint",title:"Test Drive",mission:""}]""")
+        expect(marked).to_have_text(["Test Drive","Standard"],timeout=6000)
+        expect(rows.first).to_have_attribute("aria-description","Received · Journal")
+        expect(page.locator(".msReward .bpCheck svg")).to_have_count(2)
+        expect(rows.first.locator("b")).to_have_text("20%")
+        expect(rows.first.locator("i")).to_have_text("›")
         tap("Test Drive")
         expect(page.locator(".bpLabel")).to_contain_text("Test Drive")
+        expect(page.locator(".bpStamp")).to_contain_text("Received")
         tap("Contracts")
+        expect(marked).to_have_text(["Test Drive","Standard"])
+        assert page.evaluate("window.indexLoads")==1
         tap("Back to mission")
         assert page.evaluate("requests")==["mission-a"]
         page.evaluate("sample.contract={...sample.contract,id:'mission-b',current:'Fly home',ends:null}")

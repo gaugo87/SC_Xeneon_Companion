@@ -236,7 +236,7 @@ namespace Missions {
   let tracked:Tracked|undefined,selected="",choosing=false
   const logged=()=>selected?Journal.getRun(selected):undefined
   export function readingLogs(){
-    return !get("missions").hidden&&(choosing||!!selected||(!offline&&!!tracked?.id))
+    return !get("missions").hidden&&(choosing||!!selected||section==="rewards"||(!offline&&!!tracked?.id))
   }
   export function resetSelection(){selected="";choosing=false}
   export function logsChanged(){
@@ -336,7 +336,8 @@ namespace Missions {
     const label=plain(r.name||"")
     const name=label&&!/^[@<]/.test(label)?label:r.id.split(".").pop()!.replace(/^BP_CRAFT_/,"").replace(/_/g," ")
     const row=r.tier!==null?btn("","msReward",()=>Blueprints.openReward(r.id,r.tier!),name):element("div","msReward")
-    row.append(element("span","",name))
+    row.append(element("span","msRewardName",name))
+    Blueprints.markOwned(row,r)
     if(r.probability!=null)row.append(element("b","",(100*r.probability).toLocaleString("en-US",{maximumFractionDigits:2})+"%"))
     if(r.tier!=null)row.append(element("i","","›"))
     return row

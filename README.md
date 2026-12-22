@@ -95,7 +95,7 @@ The centre display shows the ship in motion and the remaining travel time when a
 
 ![Tracked contract, current objective and briefing beside the quantum travel countdown](docs/images/quantum-contract.png)
 
-**2. Check possible rewards.** Tap **Blueprints** at the bottom of the contract to see which plans a successful run could award. Where the catalogue supplies a drop chance, it appears beside the plan. Tap a plan to inspect its recipe.
+**2. Check possible rewards.** Tap **Blueprints** at the bottom of the contract to see which plans you could earn. A [green check](docs/dashboard.md#reputation-and-rewards) marks plans you already own. Drop chances appear when available. Tap a plan to inspect its recipe.
 
 ![Possible blueprint rewards for the tracked contract with a drop chance beside each plan](docs/images/contract-blueprints.png)
 

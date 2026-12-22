@@ -14,7 +14,7 @@ namespace Blueprints {
   let choosing=false,error="",query="",filter="All",draft=""
   let mode:"list"|"search"|"recipe"|"missions"|"unmatched"|"craft"="list"
   let simulation:Crafting.Simulator|undefined
-  let loading=false,link:{id:string,tier:number}|{name:string}|undefined
+  let loading:Promise<void>|undefined,link:{id:string,tier:number}|{name:string}|undefined
   // Only a unique title can confirm ownership. The search box intentionally
   // accepts looser matches than the received-plan notifications.
   const titleKey=(title:string)=>GameText.label(title).normalize("NFC").trim().toLowerCase()
@@ -22,7 +22,8 @@ namespace Blueprints {
     .replace(/^(?:civ|cmp|ind|mil|sth)\/\d+\/[a-d]\s+/,"")
     .replace(/^neutrino racing (flight suit|helmet) (\w+)$/,"$2 racing $1")
   const byName=new Map<string,Entry|null>()
-  const owned=new Set<Entry>()
+  const recipeKey=(p:{id:string,tier:number|null})=>p.id+"/"+p.tier
+  const owned=new Map<string,Entry>()
   let logged:string[]=[],unmatched:string[]=[],historyStatus=""
   function indexNames(){
     byName.clear()
@@ -38,12 +39,12 @@ namespace Blueprints {
   }
   function updateOwned(){
     owned.clear()
-    for(const p of entries??[])if(p.standard)owned.add(p)
+    for(const p of entries??[])if(p.standard)owned.set(recipeKey(p),p)
     unmatched=[]
     for(const raw of logged){
       const title=GameText.label(raw)
       const entry=byName.get(titleKey(title))
-      if(entry)owned.add(entry)
+      if(entry)owned.set(recipeKey(entry),entry)
       else unmatched.push(title)
     }
   }
@@ -77,7 +78,7 @@ namespace Blueprints {
     return filter==="New"?{...result,patch,comparisonAvailable:true}:result
   }
   export async function spokenName(value:string){
-    if(!entries&&expected&&!error&&!loading)await loadIndex()
+    await ensureIndex()
     const q=normalize(value)
     if(entries?.some(e=>e.search.includes(q)||titleKey(e.label)===titleKey(value)))return {value} as Vocabulary.Match
     return Vocabulary.match(value,entries?.map(e=>e.label)??[])
@@ -155,15 +156,17 @@ namespace Blueprints {
     byName.clear();owned.clear();unmatched=[]
     context=next;channel=ch;expected=build??""
     patch="";additions=undefined
-    epoch++;loading=false;link=undefined;entries=undefined;selected=undefined;detail=undefined;simulation=undefined
+    epoch++;loading=undefined;link=undefined;entries=undefined;selected=undefined;detail=undefined;simulation=undefined
     PanelScroll.forget("Blueprints","Plan suggestions","Rewards","Materials")
     mode="list";choosing=false;query="";filter="All";draft=""
     error=!build?Maintenance.catalogueMessage(ch,true):mismatch?(v.game_build?Maintenance.catalogueMessage(ch,false):tr("Catalogue unavailable")):""
     draw()
   }
+  function ensureIndex(){
+    if(!entries&&expected&&!error)return loading??=loadIndex()
+  }
   async function loadIndex(){
     const token=++epoch
-    loading=true
     try{
       const data=await invoke<{plans:Plan[],patch:string|null}>("blueprints",{channel,expected})
       if(token!==epoch)return
@@ -173,7 +176,7 @@ namespace Blueprints {
       additions=entries.some(p=>p.added!=null)?entries.filter(p=>p.added):undefined
       indexNames()
     }catch{if(token===epoch)error=tr("Blueprint catalogue unavailable")}
-    finally{if(token===epoch){loading=false;draw()}}
+    finally{if(token===epoch){loading=undefined;draw()}}
   }
   async function choose(plan:Entry){
     const token=++epoch
@@ -200,7 +203,7 @@ namespace Blueprints {
   function matches(text:string){
     const q=normalize(text)
     const source=filter==="New"?additions:entries
-    const results=(source??[]).filter(p=>(filter!=="Missions"||p.missions>0)&&(filter!=="Owned"||owned.has(p))
+    const results=(source??[]).filter(p=>(filter!=="Missions"||p.missions>0)&&(filter!=="Owned"||owned.has(recipeKey(p)))
       &&(!q||normalize(p.label).includes(q)||p.search.includes(q)))
     if(q){
       const score=(e:Entry)=>{const n=normalize(e.label);return n===q?0:n.startsWith(q)?1:n.includes(q)?2:3}
@@ -208,20 +211,31 @@ namespace Blueprints {
     }
     return results
   }
+  export function markOwned(row:HTMLElement,plan:{id:string,tier:number|null}){
+    if(plan.tier===null)return
+    const apply=()=>{
+      const match=owned.get(recipeKey(plan))
+      if(!match)return
+      const mark=element("span","bpCheck")
+      mark.innerHTML=svg("M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M7 12l3.4 3.4L17 8.8")
+      mark.setAttribute("aria-hidden","true")
+      row.classList.add("bpOwned")
+      row.setAttribute("aria-description",match.standard?tr("Default blueprint"):tr("Received · Journal"))
+      row.prepend(mark)
+    }
+    // A mission can be opened before the Blueprints tab. Keep the buttons
+    // mounted under the user's finger while the shared index loads.
+    const pending=ensureIndex()
+    if(pending)void pending.then(()=>{if(row.isConnected)apply()})
+    else apply()
+  }
   function row(plan:Entry,short=false){
     const b=btn("","bpEntry",()=>{
       if(short){query=draft}
       void choose(plan)
     },plan.label+(plan.alt?" "+plan.alt:""))
     const main=element("span","bpName",plan.label)
-    if(owned.has(plan)){
-      const mark=element("span","bpCheck")
-      mark.innerHTML=svg("M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M7 12l3.4 3.4L17 8.8")
-      mark.setAttribute("aria-hidden","true")
-      b.classList.add("bpOwned")
-      b.setAttribute("aria-description",plan.standard?tr("Default blueprint"):tr("Received · Journal"))
-      b.append(mark)
-    }
+    markOwned(b,plan)
     if(plan.alt)main.append(element("small",""," · "+plan.alt))
     const note=plan.missions?countText(plan.missions):plan.standard?tr("Default"):tr("Recipe")
     b.append(main,element("small",plan.missions?"bpLinked":"",note),element("i","","›"))
@@ -297,7 +311,7 @@ namespace Blueprints {
       choosing=!choosing;mode="recipe";draw()
     },tr("Choose blueprint"))
     label.append(element("small","",plan.alt?tr("VARIANT · ")+plan.alt:tr("BLUEPRINT")),element("strong","",plan.label))
-    if(owned.has(plan)){
+    if(owned.has(recipeKey(plan))){
       const stamp=element("span","bpStamp","✓ "+(plan.standard?tr("Default blueprint"):tr("Received · Journal")))
       label.querySelector("small")!.append(stamp)
     }
@@ -384,7 +398,7 @@ namespace Blueprints {
       if(error)block.append(element("small","mineHelp",tr("Use the gear icon for connection settings.")),
         btn(tr("Retry"),"",()=>{context="";render()}))
       el.append(block)
-      if(!error&&!loading&&expected)void loadIndex()
+      void ensureIndex()
     }else if(mode==="search")search(el)
     else if(mode==="unmatched")unmatchedList(el)
     else if(!selected)browse(el)

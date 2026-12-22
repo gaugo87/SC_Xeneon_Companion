@@ -406,8 +406,8 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 #plans .bpEntry .bpName{font-size:20rem}
 #plans .bpEntry.bpOwned{border-left-color:#61dfbd;background:linear-gradient(90deg,#0e4e518a,#0c253a64 68%)}
 #plans .bpEntry.bpOwned.pressing{background:#1b5774}
-#plans .bpCheck{flex:none;display:flex;color:#74efc9}
-#plans .bpCheck svg{width:24rem;height:24rem;stroke-width:1.9}
+.bpCheck{flex:none;display:flex;color:#74efc9}
+.bpCheck svg{width:24rem;height:24rem;stroke-width:1.9}
 #plans .bpStamp{color:#74efc9;margin-left:14rem;letter-spacing:.5rem}
 #plans .bpSummary{min-height:37rem}
 #root #plans .bpSummary .navLink{height:39rem;font-size:17rem;gap:6rem}
@@ -672,7 +672,8 @@ button.pressing:not(.holding):enabled:before{background:#185576}
 #missions .msReward{padding:11rem 17rem;min-height:62rem;height:auto;text-align:left;width:100%;font-size:21rem;white-space:normal;overflow-wrap:anywhere;background:#2c5674}
 .msReward b,.msRank b{color:var(--aqua);font-weight:480}
 .msReward i{color:var(--steel);font-style:normal;font-size:29rem}
-.msReward span{margin-right:auto}
+.msRewardName{margin-right:auto}
+.msReward b,.msReward i{flex:none}
 .msRank{display:grid;grid-template-columns:1fr 96rem 116rem;align-items:center;min-height:49rem;font-size:20rem;border-top:1rem solid #234761;overflow-wrap:anywhere}
 .msRank:nth-child(2){min-height:31rem;color:var(--steel);font-size:14rem}
 .msRank :not(:first-child){text-align:right}
