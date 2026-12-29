@@ -1,10 +1,16 @@
-# Using the touch dashboard
+# Using the dashboard
 
 [Home](../README.md) · [Installation](installation.md) · [Voice assistant](assistant.md) · [Local API](local-api.md)
 
-The companion runs as a standalone Windows app on the CORSAIR XENEON EDGE. In extended desktop mode, it fills the first secondary display at 2560 × 720 physical pixels. If no display matches, the app opens in a smaller window on the primary screen. It works independently of iCUE.
+Use the dashboard with a mouse on a regular monitor or by touch on the XENEON EDGE. Close it to hide it in the Windows system tray. Select its icon to restore the panel or right-click and choose **Quit** to exit. The app checks installed builds every two minutes, even while hidden. Windows can show one notification for each newly detected build per channel and session.
 
-Close the window to hide the dashboard in the system tray. Select its icon to restore the panel or right-click and choose **Quit** to exit. The app checks installed builds every two minutes, even while hidden. Windows can show one notification for each newly detected build per channel and session.
+## Windowed mode
+
+**On a regular monitor**, the dashboard opens in a window automatically. Hold the left mouse button on **SC XENEON COMPANION** in the top bar, drag the window to the monitor you want and release. If Star Citizen locks the pointer, open the game menu first.
+
+The window fits the available space and remembers its position across restarts. If the saved monitor is unavailable, the window opens on the primary display.
+
+**With a XENEON EDGE**, the dashboard fills the first secondary display at 2560 × 720 physical pixels by default. To move it, right-click the companion icon in the Windows system tray and select **Windowed mode**. Uncheck it to fill the EDGE again. If no secondary display matches that resolution, **Windowed mode** stays checked and greyed out.
 
 ## Navigation
 

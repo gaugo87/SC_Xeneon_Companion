@@ -20,6 +20,10 @@ Windows 11 also provides [the .NET Framework used by Setup](https://learn.micros
 
 > **Upgrading from 1.0.0 or a preview?** Use the [newest installer](https://github.com/gaugo87/SC_Xeneon_Companion/releases/latest) to get the included runtime. Version 1.0.0 relied on a separate Python 3.12 installation. If an earlier preview is running, right-click the companion icon in the system tray and select **Quit**. Closing the window only hides it.
 
+## Use a regular monitor
+
+You can use the dashboard with a mouse on a single screen or a second monitor. For two monitors, choose **Extend these displays** in Windows. After installation, [drag the top bar](dashboard.md#windowed-mode) to position the dashboard. It remembers your choice.
+
 ## Set up the XENEON EDGE
 
 SC Xeneon Companion is a standalone Windows dashboard for the **CORSAIR XENEON EDGE**. It runs independently of iCUE.
@@ -36,7 +40,7 @@ In Windows 11, open **Settings → System → Display** and select the XENEON ED
 | Scale | **100%** as a starting point |
 | Advanced display → Choose a refresh rate | **60 Hz** |
 
-The companion fills the first secondary display at that physical resolution. If there is no match, it opens a smaller window on the primary display.
+The companion fills the first secondary display at that physical resolution. To use another screen, right-click the companion icon in the Windows system tray and select [**Windowed mode**](dashboard.md#windowed-mode).
 
 ### Touch settings for Star Citizen
 

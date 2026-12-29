@@ -123,13 +123,15 @@ fn bool_setting(path: &Path, change: Option<bool>, initial: impl FnOnce() -> boo
     fs::write(path, value.to_string()).map_err(|_| "Cannot save window preference")?;
     Ok(value)
 }
-fn setting(name: &str, change: Option<bool>, initial: impl FnOnce() -> bool) -> ResultFlag {
+pub(crate) fn settings_path(name: &str) -> Result<std::path::PathBuf, &'static str> {
     let base = std::env::var_os("LOCALAPPDATA").ok_or("Settings unavailable")?;
-    let path = Path::new(&base)
+    Ok(Path::new(&base)
         .join("SC Flight Companion")
         .join("settings")
-        .join(name);
-    bool_setting(&path, change, initial)
+        .join(name))
+}
+fn setting(name: &str, change: Option<bool>, initial: impl FnOnce() -> bool) -> ResultFlag {
+    bool_setting(&settings_path(name)?, change, initial)
 }
 // Both WebViews share one runtime. Apply the saved choice once, before the
 // application starts its threads, so the two windows always use the same mode.
@@ -179,11 +181,7 @@ fn language_index(code: &str) -> Option<usize> {
 }
 
 fn language_file() -> Result<std::path::PathBuf, &'static str> {
-    let base = std::env::var_os("LOCALAPPDATA").ok_or("Settings unavailable")?;
-    Ok(Path::new(&base)
-        .join("SC Flight Companion")
-        .join("settings")
-        .join("language"))
+    settings_path("language")
 }
 
 fn saved_language(path: &Path) -> usize {

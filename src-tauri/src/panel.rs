@@ -9,7 +9,7 @@ use std::{
         OnceLock,
     },
 };
-use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows_sys::Win32::UI::Input::{GetCurrentInputMessageSource, IMDT_PEN, IMDT_TOUCH};
 use windows_sys::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE,
@@ -30,6 +30,7 @@ const QUIT: u32 = WM_APP + 0x55;
 const RESTORE: u32 = WM_APP + 0x56;
 const BUILT: u32 = WM_APP + 0x57;
 const RELEASED: u32 = WM_APP + 0x58;
+const REPOSITION: u32 = WM_APP + 0x59;
 fn wide(dst: &mut [u16], s: &str) {
     let n = dst.len() - 1;
     for (d, c) in dst.iter_mut().take(n).zip(s.encode_utf16()) {
@@ -104,14 +105,23 @@ unsafe fn tray_menu(h: HWND) {
     if menu.is_null() {
         return;
     }
-    let (open, quit) = match crate::startup::locale() {
-        "fr" => (w!("Ouvrir"), w!("Quitter")),
-        "de" => (w!("Öffnen"), w!("Beenden")),
-        "es" => (w!("Abrir"), w!("Salir")),
-        "zh-CN" => (w!("打开"), w!("退出")),
-        _ => (w!("Open"), w!("Quit")),
+    let (open, windowed, quit) = match crate::startup::locale() {
+        "fr" => (w!("Ouvrir"), w!("Mode fenêtré"), w!("Quitter")),
+        "de" => (w!("Öffnen"), w!("Fenstermodus"), w!("Beenden")),
+        "es" => (w!("Abrir"), w!("Modo ventana"), w!("Salir")),
+        "zh-CN" => (w!("打开"), w!("窗口模式"), w!("退出")),
+        _ => (w!("Open"), w!("Windowed mode"), w!("Quit")),
     };
     AppendMenuW(menu, MF_STRING, 1, open);
+    let mut prefs = WindowPrefs::load();
+    let mode = if edge_display().is_none() {
+        MF_CHECKED | MF_GRAYED
+    } else if prefs.windowed {
+        MF_CHECKED
+    } else {
+        MF_UNCHECKED
+    };
+    AppendMenuW(menu, MF_STRING | mode, 3, windowed);
     AppendMenuW(menu, MF_STRING, 2, quit);
     let mut point = zeroed();
     GetCursorPos(&mut point);
@@ -131,6 +141,14 @@ unsafe fn tray_menu(h: HWND) {
         crate::startup::restore_panel()
     } else if command == 2 {
         PostMessageW(h, QUIT, 0, 0);
+    } else if command == 3 {
+        prefs.windowed = !prefs.windowed;
+        if prefs.save().is_ok() {
+            post(REPOSITION, 0);
+            crate::startup::restore_panel()
+        } else {
+            display_error();
+        }
     }
 }
 static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
@@ -241,7 +259,7 @@ unsafe extern "system" fn owner_proc(
         return 0;
     }
     let result = windows_sys::Win32::UI::Shell::DefSubclassProc(h, msg, wp, lp);
-    if msg == WM_SIZE || msg == WM_SHOWWINDOW {
+    if matches!(msg, WM_MOVE | WM_SIZE | WM_SHOWWINDOW) {
         sync_surface(h, data as HWND)
     }
     result
@@ -310,6 +328,71 @@ unsafe fn protect_touch_cursor(h: HWND) {
     SetCursor(cursor);
 }
 
+// Same 2560 x 720 coordinate system as the dashboard. Reserve the right end
+// of the header for the optional microphone, settings and close buttons.
+fn drag_region(x: i32, y: i32, width: i32, height: i32) -> bool {
+    x >= 0 && y >= 0 && x * 2560 < width * (2560 - 288) && y * 720 < height * 66
+}
+
+unsafe fn over_header(surface: HWND) -> bool {
+    let mut r = RECT::default();
+    let mut p = POINT::default();
+    MOVABLE.get()
+        && GetCursorPos(&mut p) != 0
+        && GetWindowRect(surface, &mut r) != 0
+        && drag_region(
+            p.x - r.left,
+            p.y - r.top,
+            r.right - r.left,
+            r.bottom - r.top,
+        )
+}
+
+unsafe fn drag_panel(surface: HWND, before: RECT) {
+    let owner = GetWindow(surface, GW_OWNER);
+    if owner.is_null() {
+        return;
+    }
+    // Let Windows run the caption drag (including Escape and mouse capture).
+    // Move the real window, not the transparent layer that received the click.
+    SendMessageW(
+        owner,
+        WM_NCLBUTTONDOWN,
+        HTCAPTION as _,
+        GetMessagePos() as _,
+    );
+    let mut after = RECT::default();
+    let mut cursor = POINT::default();
+    if !MOVABLE.get()
+        || GetWindowRect(owner, &mut after) == 0
+        || (before.left == after.left && before.top == after.top)
+        || GetCursorPos(&mut cursor) == 0
+    {
+        return;
+    }
+    let Some(target) = APP.get().and_then(|app| {
+        app.monitor_from_point(cursor.x as f64, cursor.y as f64)
+            .ok()
+            .flatten()
+    }) else {
+        return;
+    };
+    let work = target.work_area();
+    let offset = (after.left - work.position.x, after.top - work.position.y);
+    let bounds = Bounds::windowed(&target, Some(offset));
+    if bounds.apply(owner) {
+        let mut prefs = WindowPrefs::load();
+        prefs.position = target.name().map(|name| {
+            (
+                name.clone(),
+                bounds.left - work.position.x,
+                bounds.top - work.position.y,
+            )
+        });
+        let _ = prefs.save();
+    }
+}
+
 unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if let Some(reply) = activation_reply(msg) {
         return reply;
@@ -347,6 +430,8 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
         WM_SETCURSOR if lp as u16 as u32 == HTCLIENT => {
             if passive_cursor(lp) {
                 protect_touch_cursor(h);
+            } else if over_header(h) {
+                SetCursor(LoadCursorW(null_mut(), IDC_SIZEALL));
             } else {
                 SetCursor(LoadCursorW(null_mut(), IDC_ARROW));
             }
@@ -378,6 +463,10 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
             let y = ((lp >> 16) as i16 as i32) - if screen { r.top } else { 0 };
             let (width, height) = (r.right - r.left, r.bottom - r.top);
             if width > 0 && height > 0 {
+                if msg == WM_LBUTTONDOWN && MOVABLE.get() && drag_region(x, y, width, height) {
+                    drag_panel(h, r);
+                    return 0;
+                }
                 if let Some(window) = panel() {
                     let event = if wheel {
                         let delta = (wp >> 16) as i16;
@@ -405,6 +494,22 @@ unsafe extern "system" fn input(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
 // original class and title for shortcut activation and older installers.
 unsafe extern "system" fn host_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        WM_DISPLAYCHANGE => {
+            post(REPOSITION, 0);
+            0
+        }
+        REPOSITION => {
+            if let Phase::Visible(surface) = PHASE.get() {
+                let owner = GetWindow(surface as HWND, GW_OWNER);
+                if !owner.is_null() {
+                    if let Some(bounds) = placement() {
+                        bounds.apply(owner);
+                        sync_surface(owner, surface as HWND);
+                    }
+                }
+            }
+            0
+        }
         RESTORE => {
             crate::startup::restore_panel();
             0
@@ -516,6 +621,7 @@ enum Phase {
 thread_local! {
     static PHASE: Cell<Phase> = const { Cell::new(Phase::Sleeping) };
     static WANTED: Cell<bool> = const { Cell::new(false) };
+    static MOVABLE: Cell<bool> = const { Cell::new(false) };
 }
 fn transition(msg: u32, param: usize) {
     match msg {
@@ -615,26 +721,127 @@ fn build_panel() -> tauri::Result<WebviewWindow> {
     })
     .build()
 }
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct WindowPrefs {
+    // Forced window mode is independent of the automatic fallback on a PC
+    // with no EDGE. Dragging there must not disable docking on reconnect.
+    windowed: bool,
+    position: Option<(String, i32, i32)>,
+}
+
+impl WindowPrefs {
+    const FILE: &'static str = "dashboard-window.json";
+    fn load() -> Self {
+        crate::startup::settings_path(Self::FILE)
+            .ok()
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+    fn save(&self) -> Result<(), &'static str> {
+        let path = crate::startup::settings_path(Self::FILE)?;
+        let bytes = serde_json::to_vec(self).map_err(|_| "Invalid window preference")?;
+        std::fs::create_dir_all(path.parent().ok_or("Settings unavailable")?)
+            .and_then(|_| std::fs::write(path, bytes))
+            .map_err(|_| "Cannot save window preference")
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct Bounds {
+    left: i32,
+    top: i32,
+    width: i32,
+    height: i32,
+    docked: bool,
+}
+impl Bounds {
+    fn windowed(monitor: &Monitor, offset: Option<(i32, i32)>) -> Self {
+        let area = monitor.work_area();
+        Self::fit(
+            area.position.x,
+            area.position.y,
+            area.size.width as i32,
+            area.size.height as i32,
+            offset,
+        )
+    }
+
+    fn fit(left: i32, top: i32, w: i32, h: i32, offset: Option<(i32, i32)>) -> Self {
+        // Fit the destination work area, including smaller and portrait displays.
+        let width = (w - 60).clamp(320, 1920).min(w).min(h * 32 / 9);
+        let height = width * 9 / 32;
+        let (x, y) = offset.unwrap_or(((w - width) / 2, 50));
+        Self {
+            left: left + x.clamp(0, w - width),
+            top: top + y.clamp(0, h - height),
+            width,
+            height,
+            docked: false,
+        }
+    }
+
+    unsafe fn apply(&self, owner: HWND) -> bool {
+        let z = if self.docked {
+            HWND_TOPMOST
+        } else {
+            HWND_NOTOPMOST
+        };
+        if SetWindowPos(
+            owner,
+            z,
+            self.left,
+            self.top,
+            self.width,
+            self.height,
+            SWP_NOACTIVATE,
+        ) == 0
+        {
+            return false;
+        }
+        MOVABLE.set(!self.docked);
+        true
+    }
+}
+
+fn edge_display() -> Option<Monitor> {
+    let app = APP.get()?;
+    let primary = app.primary_monitor().ok()??;
+    app.available_monitors().ok()?.into_iter().find(|m| {
+        m.size().width == 2560 && m.size().height == 720 && m.position() != primary.position()
+    })
+}
+
+fn placement() -> Option<Bounds> {
+    let app = APP.get()?;
+    let prefs = WindowPrefs::load();
+    if !prefs.windowed {
+        if let Some(m) = edge_display() {
+            return Some(Bounds {
+                left: m.position().x,
+                top: m.position().y,
+                width: 2560,
+                height: 720,
+                docked: true,
+            });
+        }
+    }
+    if let Some((name, x, y)) = prefs.position {
+        if let Some(m) = app
+            .available_monitors()
+            .ok()?
+            .into_iter()
+            .find(|m| m.name() == Some(&name))
+        {
+            return Some(Bounds::windowed(&m, Some((x, y))));
+        }
+    }
+    Some(Bounds::windowed(&app.primary_monitor().ok()??, None))
+}
+
 fn attach() -> Result<usize, Box<dyn std::error::Error>> {
     let win = panel().ok_or("Panel unavailable")?;
-    let app = win.app_handle();
-    let primary = app.primary_monitor()?.ok_or("No primary monitor")?;
-    let secondary = app.available_monitors()?.into_iter().find(|m| {
-        m.size().width == 2560 && m.size().height == 720 && m.position() != primary.position()
-    });
-    let (left, top, width, height, z) = if let Some(m) = secondary {
-        (m.position().x, m.position().y, 2560, 720, HWND_TOPMOST)
-    } else {
-        let w = (primary.size().width as i32 - 60).clamp(320, 1920);
-        let h = w * 720 / 2560;
-        (
-            primary.position().x + (primary.size().width as i32 - w) / 2,
-            primary.position().y + 50,
-            w,
-            h,
-            HWND_TOP,
-        )
-    };
+    let bounds = placement().ok_or("No primary monitor")?;
     let owner = win.hwnd()?.0 as HWND;
     unsafe {
         let handle = GetModuleHandleW(null_mut());
@@ -649,10 +856,10 @@ fn attach() -> Result<usize, Box<dyn std::error::Error>> {
             w!("SCFlightCompanionInput"),
             TOUCH_TITLE,
             WS_POPUP,
-            left,
-            top,
-            width,
-            height,
+            bounds.left,
+            bounds.top,
+            bounds.width,
+            bounds.height,
             owner,
             null_mut(),
             handle,
@@ -661,7 +868,7 @@ fn attach() -> Result<usize, Box<dyn std::error::Error>> {
         if surface.is_null() || SetLayeredWindowAttributes(surface, 0, 1, LWA_ALPHA) == 0 {
             return Err(std::io::Error::last_os_error().into());
         }
-        if SetWindowPos(owner, z, left, top, width, height, SWP_NOACTIVATE) == 0
+        if !bounds.apply(owner)
             || windows_sys::Win32::UI::Shell::SetWindowSubclass(
                 owner,
                 Some(owner_proc),
@@ -722,6 +929,52 @@ async fn open_settings(
 mod tests {
     use super::*;
     use windows_sys::Win32::UI::Input::{IMDT_MOUSE, IMDT_UNAVAILABLE};
+
+    #[test]
+    fn mouse_drag_is_limited_to_the_scaled_header_without_its_controls() {
+        for (w, h) in [(2560, 720), (1920, 540), (1280, 360)] {
+            assert!(drag_region(10, 4, w, h));
+            assert!(drag_region(w / 2, h / 20, w, h));
+            for x in [2320, 2437, 2511] {
+                assert!(!drag_region(x * w / 2560, h / 20, w, h));
+            }
+            assert!(!drag_region(22, h / 10, w, h));
+            assert!(!drag_region(-1, 0, w, h));
+            assert!(!drag_region(0, -1, w, h));
+        }
+    }
+
+    #[test]
+    fn floating_panel_fits_the_target_work_area_and_restores_relative_offsets() {
+        let main = Bounds::fit(0, 0, 5120, 1392, None);
+        assert_eq!(
+            (main.left, main.top, main.width, main.height),
+            (1600, 50, 1920, 540)
+        );
+        assert!(!main.docked);
+        let saved = Some((43, 74));
+        let left = Bounds::fit(-1920, -230, 1920, 1032, saved);
+        assert_eq!((left.left, left.top, left.width), (-1877, -156, 1860));
+        let portrait = Bounds::fit(1920, 40, 1080, 1880, Some((800, -7)));
+        assert_eq!(
+            (portrait.left, portrait.top, portrait.width),
+            (1980, 40, 1020)
+        );
+        let short = Bounds::fit(-2560, -420, 2560, 400, Some((i32::MAX, i32::MAX)));
+        assert_eq!(short.left + short.width, 0);
+        assert_eq!(short.top + short.height, -20);
+        assert!((short.width * 9 - short.height * 32).abs() < 32);
+    }
+
+    #[test]
+    fn moving_the_mouse_window_alone_does_not_disable_automatic_docking() {
+        let mut prefs = WindowPrefs::default();
+        prefs.position = Some(("external".into(), 30, 120));
+        let saved = serde_json::to_vec(&prefs).unwrap();
+        let loaded: WindowPrefs = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(loaded.position, prefs.position);
+        assert!(!loaded.windowed);
+    }
 
     #[test]
     fn duplicate_wakes_and_hides_are_coalesced_while_opening() {
