@@ -248,7 +248,7 @@ A dash means the catalogue lacks the necessary data. If you have an older catalo
 
 ## Right-hand controls
 
-Check the role in the top-right corner when you board a vehicle or change seats. The companion builds the controls for that role from the actions the game reports. The panel updates independently of the left tab, so you can keep a contract or a mining search open. The status line at the bottom tells you when controls are ready or the game needs focus.
+Check the role in the top-right corner when you board a vehicle or change seats. The companion builds the controls for that role from the actions the game reports. The panel updates independently of the left tab, so you can keep a contract or a mining search open. The status line at the bottom tells you when controls are ready.
 
 ### On foot and in EVA
 

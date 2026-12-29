@@ -111,7 +111,7 @@ function demo():Frame{
 }
 function demoActive(s:Snapshot){return s.demo_mode===true&&!s.channel&&!s.frame&&s.status==="Game closed"}
 type Control={group:string,label:string,state:string,lit:boolean,confirm_ms:number,action:string|null}
-type Press={el:HTMLButtonElement, at:number,session?:number,command?:Control,
+type Press={el:HTMLButtonElement, at:number,session?:number,focus?:boolean,command?:Control,
   confirmation?:Promise<number|null>, preview:boolean, pointer:number}
 const previews:Control[][]=[[],[]]
 const simulated=new Map<string,boolean>()
@@ -283,15 +283,15 @@ function renderControls(v:Snapshot,off:boolean){
     }
   })
   const holding=press?.command?.confirm_ms&&press.el.isConnected
-  const hint=off?tr("Simulation · No action sent"):!v.frame?tr("Awaiting telemetry"):!v.focus?tr("Return focus to Star Citizen"):
+  const hint=off?tr("Simulation · No action sent"):!v.frame?tr("Awaiting telemetry"):
     v.frame.game?.menu_open?tr("Close the in-game menu"):v.refreshing?tr("Checking available controls…"):!items.length?tr("No controls available for this seat"):
-    !v.ready?tr("Please wait"):tr("Controls ready · ")+items.filter(c=>c.action).length+tr(" available")
+    !v.ready?tr("Please wait"):(v.focus?tr("Controls ready · "):tr("Background")+" · ")+items.filter(c=>c.action).length+tr(" available")
   set("feedback",holding?tr("Hold ")+tr(press!.command!.label)+tr(" for ")+press!.command!.confirm_ms/1000+tr("s, then release"):performance.now()<expires?message:hint)
   get("feedback").classList.toggle("warning",!!holding||performance.now()<warningUntil)
   set("device",off?"SIM":displayRole(v))
 }
-function intent(c:Control,session:number){
-  return {label:c.label,session,action:c.action,state:c.state}
+function intent(c:Control,v:Snapshot){
+  return {label:c.label,session:v.session,focus:v.focus,action:c.action,state:c.state}
 }
 function endPress(){
   press?.el.classList.remove("pressing","holding")
@@ -311,8 +311,8 @@ async function fire(first:Press){
     if(c.state&&c.group!=="Emergency")simulated.set(label,!c.lit)
     notifyControl(tr(label)+tr(" · Preview only"));render();return
   }
-  if(!view.ready||first.session!==view.session||demoActive(view))return
-  const key=intent(c,view.session)
+  if(!view.ready||first.session!==view.session||first.focus!==view.focus||demoActive(view))return
+  const key=intent(c,view)
   pending=undefined
   busy=true;notifyControl(tr(label)+tr(" · Sending…"));render()
   try{
@@ -347,12 +347,12 @@ function setupTouch(){
       if(!el||el.disabled)return
       const command=bindings.get(el)
       const preview=!!view&&demoActive(view)
-      press={el,command,at:performance.now(),pointer:id,session:view?.session,preview}
+      press={el,command,at:performance.now(),pointer:id,session:view?.session,focus:view?.focus,preview}
       el.classList.add("pressing")
       if(command?.confirm_ms){
         el.classList.add("holding")
         if(view?.ready&&!preview){
-          press.confirmation=invoke<number>("begin_hold",{key:intent(command,view.session)}).catch(()=>null)
+          press.confirmation=invoke<number>("begin_hold",{key:intent(command,view)}).catch(()=>null)
         }
         if(view)renderControls(view,preview)
       }
@@ -683,7 +683,7 @@ async function poll(){
       LeftPanel.relabel()
     }
     if(view.channel)preview=view.channel
-    if(press&&(performance.now()-press.at>6500||press.session!==view.session||(!demoActive(view)&&press.command&&!view.ready)))endPress()
+    if(press&&(performance.now()-press.at>6500||press.session!==view.session||(!demoActive(view)&&press.command&&(!view.ready||press.focus!==view.focus))))endPress()
     if(!view.builds[0]&&view.builds[1])preview="PTU"
     render()
   }catch{

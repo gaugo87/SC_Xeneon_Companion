@@ -109,6 +109,7 @@ struct Holding {
     when: Instant,
     action: &'static str,
     token: u64,
+    focus: bool,
 }
 #[derive(Default)]
 struct Link {
@@ -269,6 +270,17 @@ impl Link {
             && self.last.is_none_or(|t| t.elapsed() >= COOLDOWN)
             && self.latest().is_some_and(controls::active)
     }
+    // A deliberate dashboard press can start with the game in either state.
+    // Never carry a confirmation across a focus change or a stale frame.
+    fn panel_ready(&mut self, focus: bool) -> bool {
+        let ready = self.ready();
+        if self.holding.as_ref().is_some_and(|h| {
+            !ready || h.focus != focus || h.when.elapsed() >= Duration::from_secs(7)
+        }) {
+            self.holding = None;
+        }
+        ready
+    }
     fn choices(&self) -> Vec<Control> {
         let Some(f) = self.latest() else {
             return Vec::new();
@@ -338,6 +350,7 @@ impl Link {
             when: Instant::now(),
             action: c.action.ok_or("Not available")?,
             token: self.serial,
+            focus: key.focus,
         });
         Ok(self.serial)
     }
@@ -349,6 +362,7 @@ impl Link {
             let valid = hold.is_some_and(|h| {
                 Some(h.token) == token
                     && h.action == name
+                    && h.focus == key.focus
                     && (Duration::from_millis(c.confirm_ms)..Duration::from_secs(7))
                         .contains(&h.when.elapsed())
             });
@@ -432,9 +446,7 @@ pub struct View {
 pub fn snapshot() -> View {
     let mut x = lock();
     let focus = x.game.as_ref().is_some_and(|v| host::foreground(v.pid));
-    if !focus {
-        x.holding = None
-    }
+    let ready = x.panel_ready(focus);
     let g = x.game.as_ref();
     View {
         language: crate::startup::locale(),
@@ -460,7 +472,7 @@ pub fn snapshot() -> View {
         frame: x.latest().map(wire::display),
         contract: x.latest().and_then(|_| x.missions.snapshot()),
         age: x.sample.as_ref().map(|s| s.when.elapsed().as_millis()),
-        ready: x.ready() && focus,
+        ready,
         focus,
         saved: x.saved,
         builds: x.builds.clone(),
@@ -474,11 +486,12 @@ pub fn snapshot() -> View {
 #[derive(serde::Deserialize)]
 pub struct Intent {
     session: u64,
+    focus: bool,
     label: String,
     state: String,
     action: String,
 }
-fn panel_only(window: &tauri::WebviewWindow) -> Result<Game, &'static str> {
+fn panel_game(window: &tauri::WebviewWindow) -> Result<Game, &'static str> {
     if window.label() != "main" {
         return Err("Panel only");
     }
@@ -486,6 +499,11 @@ fn panel_only(window: &tauri::WebviewWindow) -> Result<Game, &'static str> {
     if !host::owns_endpoint(current.pid, 2942) {
         return Err("Endpoint unavailable");
     }
+    Ok(current)
+}
+// Voice and the local API still require the game to be in the foreground.
+fn foreground_game(window: &tauri::WebviewWindow) -> Result<Game, &'static str> {
+    let current = panel_game(window)?;
     if !host::foreground(current.pid) {
         return Err("Game focus required");
     }
@@ -493,9 +511,9 @@ fn panel_only(window: &tauri::WebviewWindow) -> Result<Game, &'static str> {
 }
 #[tauri::command]
 pub fn begin_hold(window: tauri::WebviewWindow, key: Intent) -> Result<u64, &'static str> {
-    let current = panel_only(&window)?;
+    let current = panel_game(&window)?;
     let mut x = lock();
-    if x.game.as_ref() != Some(&current) {
+    if x.game.as_ref() != Some(&current) || host::foreground(current.pid) != key.focus {
         return Err("Game changed");
     }
     x.arm(&key)
@@ -506,11 +524,11 @@ pub async fn perform(
     key: Intent,
     token: Option<u64>,
 ) -> Result<(), &'static str> {
-    let current = panel_only(&window)?;
+    let current = panel_game(&window)?;
     let (client, name, rev) = {
         let mut x = lock();
-        if x.game.as_ref() != Some(&current) || !host::foreground(current.pid) {
-            return Err("Game focus required");
+        if x.game.as_ref() != Some(&current) || host::foreground(current.pid) != key.focus {
+            return Err("Game changed");
         }
         let client = x.connection.clone().ok_or("Offline")?;
         let name = x.release(&key, token)?;
@@ -704,10 +722,40 @@ mod tests {
         let c = x.choices().into_iter().find(|c| c.label == label).unwrap();
         Intent {
             session: x.context,
+            focus: true,
             label: c.label.into(),
             state: c.state.into(),
             action: c.action.unwrap().into(),
         }
+    }
+    #[test]
+    fn background_panel_respects_menu_freshness_and_focus_changes() {
+        let mut x = setup();
+        assert!(x.panel_ready(false));
+        let mut key = intent(&x, "Lights");
+        key.focus = false;
+        assert_eq!(x.release(&key, None), Ok("v_lights_on"));
+        assert!(!x.panel_ready(false));
+        let mut x = setup();
+        let mut key = intent(&x, "Eject");
+        key.focus = false;
+        let token = x.arm(&key).unwrap();
+        assert!(x.panel_ready(false) && x.holding.is_some());
+        assert!(x.panel_ready(true) && x.holding.is_none());
+        assert!(x.release(&key, Some(token)).is_err());
+        let token = x.arm(&key).unwrap();
+        x.holding.as_mut().unwrap().when -= Duration::from_millis(2100);
+        assert!(x.panel_ready(false));
+        assert_eq!(x.release(&key, Some(token)), Ok("v_eject"));
+        let mut x = setup();
+        let mut f = controls::fixture(false);
+        f.game.as_mut().unwrap().menu_open = true;
+        x.receive(f);
+        assert!(!x.panel_ready(false));
+        x.receive(controls::fixture(false));
+        assert!(x.panel_ready(false));
+        x.sample.as_mut().unwrap().when -= Duration::from_secs(2);
+        assert!(!x.panel_ready(false));
     }
     #[test]
     fn no_stale_or_arbitrary_command() {
@@ -1101,7 +1149,7 @@ pub(crate) async fn api_action_for(
     mut cancel: tokio::sync::oneshot::Receiver<()>,
     voice_session: Option<u64>,
 ) -> Result<(), &'static str> {
-    let current = panel_only(window)?;
+    let current = foreground_game(window)?;
     let plan = {
         let x = lock();
         if x.game.as_ref() != Some(&current) {
@@ -1124,7 +1172,7 @@ pub(crate) async fn api_action_for(
             }
         }
     }
-    let final_game = panel_only(window)?;
+    let final_game = foreground_game(window)?;
     let (client, rev) = {
         let mut x = lock();
         if final_game != current

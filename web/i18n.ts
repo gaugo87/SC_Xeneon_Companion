@@ -432,7 +432,6 @@ namespace Locale {
     "Hold 2s · release": ["Maintenir 2 s puis relâcher","2 s halten · loslassen","Mantén 2 s y suelta","按住 2 秒后松开"],
     "Simulation · No action sent": ["Simulation · Aucune commande envoyée","Simulation · Kein Befehl gesendet","Simulación · Sin enviar órdenes","模拟 · 未发送指令"],
     "Awaiting telemetry": ["En attente de télémétrie","Warte auf Telemetrie","Esperando telemetría","等待遥测"],
-    "Return focus to Star Citizen": ["Redonnez le focus à Star Citizen","Star Citizen in den Vordergrund holen","Vuelve a Star Citizen","切回 Star Citizen"],
     "Close the in-game menu": ["Fermez le menu du jeu","Spielmenü schließen","Cierra el menú del juego","关闭游戏菜单"],
     "Checking available controls…": ["Recherche des commandes disponibles…","Prüfe Steuerung…","Verificando controles…","正在检查可用控制…"],
     "No controls available for this seat": ["Aucune commande pour ce siège","Keine Steuerung für diesen Sitz","Sin controles para este asiento","此座位无可用控制"],

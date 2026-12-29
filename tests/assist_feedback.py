@@ -32,7 +32,7 @@ window.__TAURI__ = {
       case 'snapshot': return structuredClone(window.sample);
       case 'model': return {name: 'Fixture', build: '1'};
       case 'preview_controls': return [];
-      case 'perform': window.commands.push(args.key.action); return;
+      case 'perform': window.lastIntent = args.key; window.commands.push(args.key.action); return;
       default: throw Error(method);
     }
   }}
@@ -58,13 +58,37 @@ def main():
         page.goto((dist / "index.html").as_uri())
         expect(page.locator("#ctl-g-safe")).to_be_enabled()
         feedback = page.locator("#feedback")
+        # A local dashboard tap is independent of foreground, but it must
+        # start and finish in the same context. All dispatch here is mocked.
+        page.evaluate("sample.focus=false")
+        expect(feedback).to_contain_text("Background")
+        page.evaluate("""() => {
+          const r = document.getElementById('ctl-g-safe').getBoundingClientRect()
+          window.heldAt=[(r.x+r.width/2)/innerWidth,(r.y+r.height/2)/innerHeight]
+          panelTap(1,true,...heldAt)
+          sample.focus=true
+        }""")
+        expect(feedback).to_contain_text("Controls ready")
+        page.evaluate("panelTap(1,false,...heldAt)")
+        assert not page.evaluate("commands")
+        page.evaluate("sample.focus=false;sample.ready=false;sample.frame.game.menu_open=true")
+        expect(feedback).to_contain_text("Close the in-game menu")
+        expect(page.locator("#ctl-g-safe")).to_be_disabled()
+        page.evaluate("tap('g-safe')")
+        assert not page.evaluate("commands")
+        page.evaluate("sample.ready=true;sample.frame.game.menu_open=false")
+        expect(feedback).to_contain_text("Background")
         for state in ("ON", "OFF"):
             page.evaluate("tap('g-safe')")
             expect(feedback).to_contain_text("Waiting for telemetry")
+            assert page.evaluate("lastIntent.focus") is (state == "OFF")
             page.evaluate("""state => Object.assign(sample.controls[0], {
                 state, lit: state === 'ON'
             })""", state)
             expect(feedback).to_have_text(f"G-Safe · {state} confirmed")
+            if state == "ON":
+                page.evaluate("sample.focus=true")
+                page.wait_for_function("document.getElementById('focus').textContent==='Active'")
 
         page.evaluate("tap('esp')")
         expect(feedback).to_have_text("ESP · No change reported (ON)")
